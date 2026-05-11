@@ -65,12 +65,20 @@ export default async function StockTradePage({
         <div className="px-5 py-6 sm:px-8 lg:px-10">
           <header className="flex items-center justify-between gap-4">
             <div>
-              <Link
-                className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300 hover:text-emerald-200"
-                href="/trade"
+              <nav
+                aria-label="Breadcrumb"
+                className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-zinc-500"
               >
-                Markets
-              </Link>
+                <Link className="hover:text-emerald-300" href="/dashboard">
+                  Dashboard
+                </Link>
+                <span>/</span>
+                <Link className="hover:text-emerald-300" href="/trade">
+                  Trade
+                </Link>
+                <span>/</span>
+                <span className="text-emerald-300">{selectedSymbol}</span>
+              </nav>
               <h1 className="mt-2 text-3xl font-bold tracking-tight">
                 Buy {selectedSymbol}
               </h1>

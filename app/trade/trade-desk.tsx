@@ -91,32 +91,60 @@ function formatPercent(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
-function getChartPath(points: CandlePoint[]) {
+function getChartModel(points: CandlePoint[]) {
   if (!points.length) {
-    return "";
+    return {
+      path: "",
+      points: [] as { x: number; y: number }[],
+      xTicks: [] as { label: string; x: number }[],
+      yTicks: [] as { label: string; y: number }[],
+    };
   }
 
   const width = 720;
   const height = 220;
-  const padding = 16;
+  const left = 58;
+  const right = 16;
+  const top = 18;
+  const bottom = 32;
   const values = points.map((point) => point.close);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const spread = Math.max(max - min, 1);
-  const usableWidth = width - padding * 2;
-  const usableHeight = height - padding * 2;
+  const usableWidth = width - left - right;
+  const usableHeight = height - top - bottom;
+  const coordinates = points.map((point, index) => {
+    const x =
+      points.length === 1
+        ? left + usableWidth / 2
+        : left + (index / (points.length - 1)) * usableWidth;
+    const y = top + (1 - (point.close - min) / spread) * usableHeight;
 
-  return points
-    .map((point, index) => {
-      const x =
-        points.length === 1
-          ? width / 2
-          : padding + (index / (points.length - 1)) * usableWidth;
-      const y = padding + (1 - (point.close - min) / spread) * usableHeight;
+    return { x, y };
+  });
+  const yValues = [max, min + spread / 2, min];
+  const xIndexes = Array.from(new Set([0, Math.floor((points.length - 1) / 2), points.length - 1]));
 
-      return `${index === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`;
-    })
-    .join(" ");
+  return {
+    path: coordinates
+      .map(
+        (point, index) =>
+          `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
+      )
+      .join(" "),
+    points: coordinates,
+    xTicks: xIndexes.map((index) => ({
+      label: new Date(points[index].time * 1000).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      }),
+      x: coordinates[index].x,
+    })),
+    yTicks: yValues.map((value) => ({
+      label: formatCurrency(value),
+      y: top + (1 - (value - min) / spread) * usableHeight,
+    })),
+  };
 }
 
 export default function TradeDesk({
@@ -139,8 +167,8 @@ export default function TradeDesk({
   const holding = account.holdings.find(
     (item) => item.symbol?.toUpperCase() === selectedSymbol
   );
-  const chartPath = useMemo(
-    () => getChartPath(details?.candles ?? []),
+  const chart = useMemo(
+    () => getChartModel(details?.candles ?? []),
     [details?.candles]
   );
   const quantityNumber = Number(quantity);
@@ -265,20 +293,62 @@ export default function TradeDesk({
               role="img"
               viewBox="0 0 720 220"
             >
-              {[44, 88, 132, 176].map((y) => (
+              {chart.yTicks.map((tick) => (
                 <line
-                  key={y}
-                  stroke="rgba(255,255,255,0.07)"
+                  key={tick.label}
+                  stroke="rgba(255,255,255,0.08)"
                   strokeWidth="1"
-                  x1="0"
-                  x2="720"
-                  y1={y}
-                  y2={y}
+                  x1="58"
+                  x2="704"
+                  y1={tick.y}
+                  y2={tick.y}
                 />
               ))}
-              {chartPath ? (
+              <line
+                stroke="rgba(255,255,255,0.2)"
+                strokeWidth="1"
+                x1="58"
+                x2="58"
+                y1="18"
+                y2="188"
+              />
+              <line
+                stroke="rgba(255,255,255,0.2)"
+                strokeWidth="1"
+                x1="58"
+                x2="704"
+                y1="188"
+                y2="188"
+              />
+              {chart.yTicks.map((tick) => (
+                <text
+                  fill="rgba(255,255,255,0.55)"
+                  fontSize="11"
+                  fontWeight="700"
+                  key={tick.label}
+                  textAnchor="end"
+                  x="50"
+                  y={tick.y + 4}
+                >
+                  {tick.label}
+                </text>
+              ))}
+              {chart.xTicks.map((tick) => (
+                <text
+                  fill="rgba(255,255,255,0.5)"
+                  fontSize="11"
+                  fontWeight="700"
+                  key={`${tick.label}-${tick.x}`}
+                  textAnchor="middle"
+                  x={tick.x}
+                  y="210"
+                >
+                  {tick.label}
+                </text>
+              ))}
+              {chart.path ? (
                 <path
-                  d={chartPath}
+                  d={chart.path}
                   fill="none"
                   stroke="#34d399"
                   strokeLinecap="round"
@@ -286,13 +356,19 @@ export default function TradeDesk({
                   strokeWidth="4"
                 />
               ) : null}
+              {chart.points.map((point) => (
+                <circle
+                  cx={point.x}
+                  cy={point.y}
+                  fill="#0B1426"
+                  key={`${point.x}-${point.y}`}
+                  r="4"
+                  stroke="#34d399"
+                  strokeWidth="2"
+                />
+              ))}
             </svg>
           </div>
-          {details?.warnings?.length ? (
-            <div className="mt-4 border-l-2 border-yellow-300 pl-3 text-xs font-bold leading-5 text-yellow-100">
-              {details.warnings[0]}
-            </div>
-          ) : null}
 
           <div className="mt-5 grid gap-6 sm:grid-cols-4">
             <Metric

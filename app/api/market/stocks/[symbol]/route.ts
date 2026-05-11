@@ -26,9 +26,6 @@ export async function GET(
       profileResult.status === "rejected"
         ? getProviderWarning("profile", profileResult.reason)
         : null,
-      candlesResult.status === "rejected"
-        ? getProviderWarning("historical prices", candlesResult.reason)
-        : null,
       newsResult.status === "rejected"
         ? getProviderWarning("news", newsResult.reason)
         : null,
