@@ -1,5 +1,6 @@
 import { logout } from "@/app/auth/actions";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,12 @@ type Portfolio = {
   starting_balance: number | null;
   total_value: number | null;
   unrealized_gain_loss: number | null;
+};
+
+type PortfolioHistoryPoint = {
+  cash_balance: number | null;
+  recorded_on: string | null;
+  total_value: number | null;
 };
 
 type Holding = {
@@ -70,7 +77,80 @@ function getHoldingValue(holding: Holding) {
   return Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0);
 }
 
-export default async function DashboardPage() {
+type HistoryRange = "1m" | "3m" | "1y" | "all" | "custom";
+
+const historyRanges: { label: string; value: HistoryRange }[] = [
+  { label: "1M", value: "1m" },
+  { label: "3M", value: "3m" },
+  { label: "1YR", value: "1y" },
+  { label: "All", value: "all" },
+  { label: "Custom", value: "custom" },
+];
+
+function getHistoryStartDate(range: HistoryRange) {
+  const date = new Date();
+
+  if (range === "1m") {
+    date.setMonth(date.getMonth() - 1);
+  }
+
+  if (range === "3m") {
+    date.setMonth(date.getMonth() - 3);
+  }
+
+  if (range === "1y") {
+    date.setFullYear(date.getFullYear() - 1);
+  }
+
+  if (range === "all" || range === "custom") {
+    return null;
+  }
+
+  return date.toISOString().slice(0, 10);
+}
+
+function getChartPath(points: PortfolioHistoryPoint[]) {
+  if (!points.length) {
+    return "";
+  }
+
+  const width = 640;
+  const height = 180;
+  const padding = 14;
+  const values = points.map((point) => Number(point.total_value ?? 0));
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const spread = Math.max(max - min, 1);
+  const usableWidth = width - padding * 2;
+  const usableHeight = height - padding * 2;
+
+  return points
+    .map((point, index) => {
+      const value = Number(point.total_value ?? 0);
+      const x =
+        points.length === 1
+          ? width / 2
+          : padding + (index / (points.length - 1)) * usableWidth;
+      const y = padding + (1 - (value - min) / spread) * usableHeight;
+
+      return `${index === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`;
+    })
+    .join(" ");
+}
+
+function getChartFillPath(linePath: string) {
+  if (!linePath) {
+    return "";
+  }
+
+  return `${linePath} L 626 180 L 14 180 Z`;
+}
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ range?: string }>;
+}) {
   if (!hasSupabaseConfig()) {
     redirect("/login");
   }
@@ -84,9 +164,18 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
+  const resolvedSearchParams = await searchParams;
+  const selectedRange = historyRanges.some(
+    (range) => range.value === resolvedSearchParams?.range
+  )
+    ? (resolvedSearchParams?.range as HistoryRange)
+    : "all";
+  const historyStartDate = getHistoryStartDate(selectedRange);
+
   const [
     profileResult,
     portfolioResult,
+    portfolioHistoryResult,
     holdingsListResult,
     tradesResult,
     watchlistCountResult,
@@ -105,6 +194,18 @@ export default async function DashboardPage() {
       )
       .eq("user_id", user.id)
       .maybeSingle(),
+    historyStartDate
+      ? supabase
+          .from("portfolio_history")
+          .select("recorded_on,total_value,cash_balance")
+          .eq("user_id", user.id)
+          .gte("recorded_on", historyStartDate)
+          .order("recorded_on", { ascending: true })
+      : supabase
+          .from("portfolio_history")
+          .select("recorded_on,total_value,cash_balance")
+          .eq("user_id", user.id)
+          .order("recorded_on", { ascending: true }),
     supabase
       .from("holdings")
       .select(
@@ -135,6 +236,8 @@ export default async function DashboardPage() {
 
   const profile = profileResult.data as UserProfile | null;
   const portfolio = portfolioResult.data as Portfolio | null;
+  const portfolioHistory = (portfolioHistoryResult.data ??
+    []) as PortfolioHistoryPoint[];
   const holdings = (holdingsListResult.data ?? []) as Holding[];
   const trades = (tradesResult.data ?? []) as Trade[];
   const achievements = (achievementsResult.data ??
@@ -149,11 +252,6 @@ export default async function DashboardPage() {
         achievement.achieved_at,
       ])
   );
-  const firstName =
-    profile?.["First Name"] ||
-    (typeof user.user_metadata.first_name === "string"
-      ? user.user_metadata.first_name
-      : "");
   const cashBalance = Number(portfolio?.cash_balance ?? 0);
   const startingBalance = Number(portfolio?.starting_balance ?? 100000);
   const holdingsValue = holdings.reduce(
@@ -169,9 +267,21 @@ export default async function DashboardPage() {
     Number(portfolio?.realized_gain_loss ?? 0) +
     Number(portfolio?.unrealized_gain_loss ?? portfolioValue - startingBalance);
   const watchlistCount = watchlistCountResult.count ?? 0;
+  const chartPoints = portfolioHistory.length
+    ? portfolioHistory
+    : [
+        {
+          cash_balance: cashBalance,
+          recorded_on: new Date().toISOString().slice(0, 10),
+          total_value: portfolioValue,
+        },
+      ];
+  const chartPath = getChartPath(chartPoints);
+  const chartFillPath = getChartFillPath(chartPath);
   const setupErrors = [
     profileResult.error?.message,
     portfolioResult.error?.message,
+    portfolioHistoryResult.error?.message,
     holdingsListResult.error?.message,
     tradesResult.error?.message,
     watchlistCountResult.error?.message,
@@ -180,28 +290,30 @@ export default async function DashboardPage() {
   ].filter(Boolean);
 
   return (
-    <main className="min-h-screen bg-[#0B1426] text-white">
+    <main className="min-h-screen bg-[#0B1426] text-white font-bold">
       <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <aside className="hidden border-r border-white/10 bg-white/[0.04] p-6 lg:block">
-          <p className="text-lg font-semibold">Stockzeo</p>
-          <div className="mt-8 h-12 rounded-xl border border-white/10 bg-white/10" />
+          <p className="text-lg font-semibold">StockZeo</p>
           <nav className="mt-8 space-y-3 text-sm text-zinc-400">
             <p className="rounded-xl bg-white/10 px-4 py-3 text-white">
               Dashboard
             </p>
-            <p className="px-4 py-3">Markets</p>
+            <Link
+              className="block rounded-xl px-4 py-3 hover:bg-white/10 hover:text-white"
+              href="/trade"
+            >
+              Trade
+            </Link>
+            <p className="px-4 py-3">Challenges</p>
             <p className="px-4 py-3">Portfolio</p>
             <p className="px-4 py-3">Activity</p>
+            <p className="px-4 py-3">Settings</p>
           </nav>
         </aside>
 
         <div className="px-5 py-6 sm:px-8 lg:px-10">
           <header className="flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm text-emerald-300">Welcome back</p>
-              <h1 className="text-2xl font-semibold tracking-tight">
-                {firstName || "Trader"}
-              </h1>
             </div>
             <form action={logout}>
               <button
@@ -220,10 +332,10 @@ export default async function DashboardPage() {
               </div>
 
               <section className="mt-8">
-                <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
-                  Current standing
+                <p className="text-xs font-semibold tracking-widest text-zinc-500">
+                  Balance
                 </p>
-                <p className="mt-2 text-5xl font-semibold tracking-tight">
+                <p className="mt-2 text-7xl font-semibold tracking-tight">
                   {formatCurrency(portfolioValue)}
                 </p>
                 <div
@@ -237,22 +349,134 @@ export default async function DashboardPage() {
                   {formatCurrency(dailyChangeAmount)}{" "}
                   {formatPercent(dailyChangePercent)} today
                 </div>
+
+                <div className="mt-7 max-w-3xl rounded-2xl border border-white/10 bg-[#111827]/80 p-4 shadow-[0_16px_50px_rgba(0,0,0,0.18)]">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-white">
+                        Portfolio balance over time
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-zinc-500">
+                        {chartPoints.length} database point
+                        {chartPoints.length === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <div className="flex rounded-full bg-black/20 p-1">
+                      {historyRanges.map((range) => (
+                        <a
+                          className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                            selectedRange === range.value
+                              ? "bg-violet-400 text-black"
+                              : "text-zinc-400 hover:text-white"
+                          }`}
+                          href={`/dashboard?range=${range.value}`}
+                          key={range.value}
+                        >
+                          {range.label}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 h-48 overflow-hidden rounded-xl ">
+                    <svg
+                      aria-label="Portfolio balance chart"
+                      className="h-full w-full"
+                      preserveAspectRatio="none"
+                      role="img"
+                      viewBox="0 0 640 180"
+                    >
+                      <defs>
+                        <linearGradient
+                          id="portfolioChartFill"
+                          x1="0"
+                          x2="0"
+                          y1="0"
+                          y2="1"
+                        >
+                          <stop
+                            offset="0%"
+                            stopColor="#34d399"
+                            stopOpacity="0.28"
+                          />
+                          <stop
+                            offset="100%"
+                            stopColor="#34d399"
+                            stopOpacity="0"
+                          />
+                        </linearGradient>
+                      </defs>
+                      {[40, 80, 120, 160].map((y) => (
+                        <line
+                          key={y}
+                          stroke="rgba(255,255,255,0.06)"
+                          strokeWidth="1"
+                          x1="0"
+                          x2="640"
+                          y1={y}
+                          y2={y}
+                        />
+                      ))}
+                      {chartFillPath ? (
+                        <path d={chartFillPath} fill="url(#portfolioChartFill)" />
+                      ) : null}
+                      {chartPath ? (
+                        <path
+                          d={chartPath}
+                          fill="none"
+                          stroke="#34d399"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="4"
+                        />
+                      ) : null}
+                    </svg>
+                  </div>
+                </div>
               </section>
 
-              <section className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {[
-                  ["Deposit", formatCurrency(cashBalance)],
-                  ["Trade", `${holdings.length} holdings`],
-                  ["Withdraw", formatCurrency(cashBalance)],
-                  ["History", `${trades.length} recent`],
-                ].map(([label, detail]) => (
-                  <div
-                    className="rounded-xl border border-white/10 bg-white/[0.05] p-4"
-                    key={label}
+              <section className="mt-8 grid max-w-[600px] max-h-[600px] grid-cols-4 gap-2.5 sm:gap-3">
+                <form action="/api/portfolio/deposit" method="post">
+                  <input name="amount" type="hidden" value="10000" />
+                  <button
+                    className="flex h-[104px] w-full flex-col items-start justify-between rounded-[9px] border border-[#242b3f] bg-[#181d2d] px-4 py-[17px] text-left shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition duration-200 hover:border-white/15 hover:bg-[#1b2235]"
+                    type="submit"
                   >
-                    <p className="text-sm font-semibold">{label}</p>
-                    <p className="mt-5 text-xs text-zinc-500">{detail}</p>
-                  </div>
+                    <span className="text-base font-semibold text-violet-300">
+                      +
+                    </span>
+                    <span className="block text-[16px] font-bold leading-none text-white">
+                      Deposit
+                    </span>
+                  </button>
+                </form>
+                <Link
+                  className="flex h-[104px] flex-col items-start justify-between rounded-[9px] border border-[#242b3f] bg-[#181d2d] px-4 py-[17px] text-left shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition duration-200 hover:border-white/15 hover:bg-[#1b2235]"
+                  href="/trade"
+                >
+                  <span className="text-base font-semibold text-indigo-300">
+                    &lt;&gt;
+                  </span>
+                  <span className="block text-[16px] font-bold leading-none text-white">
+                    Trade
+                  </span>
+                </Link>
+                {[
+                  { color: "text-emerald-300", icon: "$", label: "Withdraw" },
+                  { color: "text-red-300", icon: "H", label: "History" },
+                ].map((action) => (
+                  <button
+                    className="flex h-[104px] flex-col items-start justify-between rounded-[9px] border border-[#242b3f] bg-[#181d2d] px-4 py-[17px] text-left shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition duration-200 hover:border-white/15 hover:bg-[#1b2235]"
+                    key={action.label}
+                    type="button"
+                  >
+                    <span className={`text-base font-semibold ${action.color}`}>
+                      {action.icon}
+                    </span>
+                    <span className="block text-[16px] font-bold leading-none text-white">
+                      {action.label}
+                    </span>
+                  </button>
                 ))}
               </section>
 

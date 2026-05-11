@@ -20,24 +20,46 @@ function getAge(formData: FormData) {
 }
 
 async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) {
-  const { error } = await supabase.from("portfolios").upsert(
+  const { data, error } = await supabase
+    .from("portfolios")
+    .upsert(
+      {
+        user_id: userId,
+        cash_balance: 100000,
+        daily_change_amount: 0,
+        daily_change_percent: 0,
+        realized_gain_loss: 0,
+        starting_balance: 100000,
+        total_value: 100000,
+        unrealized_gain_loss: 0,
+      },
+      {
+        onConflict: "user_id",
+        ignoreDuplicates: true,
+      }
+    )
+    .select("total_value,cash_balance")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) {
+    return error;
+  }
+
+  const snapshotValue = Number(data?.total_value ?? data?.cash_balance ?? 0);
+  const { error: snapshotError } = await supabase.from("portfolio_history").upsert(
     {
       user_id: userId,
-      cash_balance: 100000,
-      daily_change_amount: 0,
-      daily_change_percent: 0,
-      realized_gain_loss: 0,
-      starting_balance: 100000,
-      total_value: 100000,
-      unrealized_gain_loss: 0,
+      cash_balance: Number(data?.cash_balance ?? snapshotValue),
+      total_value: snapshotValue,
+      recorded_on: new Date().toISOString().slice(0, 10),
     },
     {
-      onConflict: "user_id",
-      ignoreDuplicates: true,
+      onConflict: "user_id,recorded_on",
     }
   );
 
-  return error;
+  return snapshotError;
 }
 
 async function ensureUserProfile(

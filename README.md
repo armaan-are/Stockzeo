@@ -35,3 +35,8 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 # Stockzeo
+
+## Project Docs
+
+- [Trading API](./docs/trading-api.md)
+- [Brand standards](./docs/brand-standards.md)
