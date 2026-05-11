@@ -24,7 +24,12 @@ async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) 
     {
       user_id: userId,
       cash_balance: 100000,
+      daily_change_amount: 0,
+      daily_change_percent: 0,
+      realized_gain_loss: 0,
       starting_balance: 100000,
+      total_value: 100000,
+      unrealized_gain_loss: 0,
     },
     {
       onConflict: "user_id",
