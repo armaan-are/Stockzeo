@@ -5,6 +5,7 @@ import type {
   AccountPortfolio,
   AccountTrade,
 } from "@/lib/trading/account";
+import StockSearchBar from "@/components/stock-search-bar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -12,13 +13,6 @@ type AccountSnapshot = {
   holdings: AccountHolding[];
   portfolio: AccountPortfolio | null;
   trades: AccountTrade[];
-};
-
-type SearchResult = {
-  description: string;
-  displaySymbol: string;
-  symbol: string;
-  type: string;
 };
 
 type TrendingStock = {
@@ -32,6 +26,8 @@ type TrendingStock = {
   sector: string;
   symbol: string;
 };
+
+type SpotlightStock = TrendingStock;
 
 type NewsItem = {
   datetime: number;
@@ -135,9 +131,8 @@ export default function TradeDiscovery({
   const cashBalance = Number(initialAccount.portfolio?.cash_balance ?? 0);
   const portfolioBalance = Number(initialAccount.portfolio?.total_value ?? 0);
   const accountBalance = cashBalance + portfolioBalance;
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
   const [trending, setTrending] = useState<TrendingStock[]>([]);
+  const [spotlight, setSpotlight] = useState<SpotlightStock[]>([]);
   const [news, setNews] = useState<NewsItem[]>([]);
 
   useEffect(() => {
@@ -145,10 +140,14 @@ export default function TradeDiscovery({
 
     async function loadTrending() {
       const response = await fetch("/api/market/trending");
-      const data = (await response.json()) as { stocks?: TrendingStock[] };
+      const data = (await response.json()) as {
+        spotlight?: SpotlightStock[];
+        stocks?: TrendingStock[];
+      };
 
       if (!ignore) {
         setTrending(response.ok ? data.stocks ?? [] : []);
+        setSpotlight(response.ok ? data.spotlight ?? [] : []);
       }
     }
 
@@ -169,33 +168,6 @@ export default function TradeDiscovery({
     };
   }, []);
 
-  useEffect(() => {
-    let ignore = false;
-
-    async function search() {
-      if (query.trim().length < 2) {
-        setResults([]);
-        return;
-      }
-
-      const response = await fetch(
-        `/api/market/search?q=${encodeURIComponent(query)}`
-      );
-      const data = (await response.json()) as { results?: SearchResult[] };
-
-      if (!ignore) {
-        setResults(response.ok ? data.results ?? [] : []);
-      }
-    }
-
-    const timeout = window.setTimeout(search, 250);
-
-    return () => {
-      ignore = true;
-      window.clearTimeout(timeout);
-    };
-  }, [query]);
-
   const movers = (trending.length
     ? [...trending].sort((a, b) => b.changePercent - a.changePercent).slice(0, 8)
     : fallbackSymbols.map((symbol) => ({
@@ -214,37 +186,7 @@ export default function TradeDiscovery({
     <div className="mt-6 grid gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
       <section>
         <div className="pb-8">
-          <div className="relative max-w-3xl">
-            <input
-              className="w-full border-b border-white/20 bg-transparent px-0 py-4 text-xl font-bold outline-none transition placeholder:text-zinc-600 focus:border-emerald-300"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search stocks by ticker or company"
-              value={query}
-            />
-            {results.length ? (
-              <div className="absolute left-0 right-0 top-full z-10 bg-[#0B1426]">
-                {results.slice(0, 7).map((result) => (
-                  <Link
-                    className="flex items-center justify-between px-4 py-3 transition hover:bg-white/[0.06]"
-                    href={`/trade/${result.symbol}`}
-                    key={`${result.symbol}-${result.description}`}
-                  >
-                    <span>
-                      <span className="block font-bold">
-                        {result.displaySymbol || result.symbol}
-                      </span>
-                      <span className="text-xs font-semibold text-zinc-500">
-                        {result.description}
-                      </span>
-                    </span>
-                    <span className="text-xs font-bold text-zinc-500">
-                      {result.type}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            ) : null}
-          </div>
+          <StockSearchBar />
         </div>
 
         <section className="py-8">
@@ -354,6 +296,66 @@ export default function TradeDiscovery({
                 </Link>
               );
             })}
+          </div>
+        </section>
+
+        <section className="py-8">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-2xl font-bold">Take a look at</h2>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              Fortune 500
+            </p>
+          </div>
+          <div className={`mt-5 flex gap-4 ${railScrollbarClass}`}>
+            {spotlight.length ? (
+              spotlight.map((stock) => (
+                <Link
+                  className="min-w-[240px] rounded-[12px] border border-white/10 bg-white/[0.04] p-4 transition hover:bg-white/[0.07]"
+                  href={`/trade/${stock.symbol}`}
+                  key={`${stock.symbol}-spotlight`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-[9px] bg-white">
+                      {stock.logo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          alt=""
+                          className="h-full w-full object-contain p-1"
+                          src={stock.logo}
+                        />
+                      ) : (
+                        <span className="text-sm font-black text-black">
+                          {stock.symbol.slice(0, 2)}
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`text-xs font-black ${
+                        stock.changePercent >= 0
+                          ? "text-emerald-300"
+                          : "text-red-300"
+                      }`}
+                    >
+                      {formatPercent(stock.changePercent)}
+                    </p>
+                  </div>
+                  <p className="mt-4 text-lg font-black">{stock.symbol}</p>
+                  <p className="mt-1 truncate text-xs font-bold text-zinc-500">
+                    {stock.name}
+                  </p>
+                  <p className="mt-3 text-sm font-bold text-zinc-300">
+                    {stock.sector}
+                  </p>
+                  <p className="mt-1 text-sm font-black">
+                    {formatCurrency(stock.price)}
+                  </p>
+                </Link>
+              ))
+            ) : (
+              <p className="py-8 text-sm font-semibold text-zinc-500">
+                Spotlight names are loading.
+              </p>
+            )}
           </div>
         </section>
 

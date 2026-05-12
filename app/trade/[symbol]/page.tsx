@@ -1,6 +1,7 @@
 import { logout } from "@/app/auth/actions";
 import TradeDesk from "@/app/trade/trade-desk";
 import AppSidebar from "@/components/app-sidebar";
+import { recordStockClick } from "@/lib/market/clicks";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { getAccountSnapshot } from "@/lib/trading/account";
 import Link from "next/link";
@@ -28,6 +29,8 @@ export default async function StockTradePage({
     redirect("/trade");
   }
 
+  await recordStockClick(selectedSymbol);
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -41,10 +44,10 @@ export default async function StockTradePage({
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white">
-      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
+      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="trade" />
 
-        <div className="px-5 py-6 sm:px-8 lg:px-10">
+        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
           <header className="flex items-center justify-between gap-4">
             <div>
               <nav

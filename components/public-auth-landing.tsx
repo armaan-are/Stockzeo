@@ -2,6 +2,7 @@
 
 import { login, signInWithProvider, signup } from "@/app/auth/actions";
 import challengesIcon from "@/images/icons/challenges_icon.png";
+import homeDeviceMockup from "@/images/home-device-mockup.png";
 import portfolioIcon from "@/images/icons/portfolio_icon.png";
 import tradeIcon from "@/images/icons/trade_icon.png";
 import logo from "@/images/logo.png";
@@ -117,25 +118,18 @@ export default function PublicAuthLanding({
                   flow, tracking positions, and building a real routine.
                 </p>
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                  <button
-                    className="rounded-md bg-[#20c997] px-5 py-3 text-sm font-extrabold text-[#07130f] shadow-[0_14px_30px_rgba(32,201,151,0.22)] transition hover:bg-[#35d7a8]"
-                    onClick={() => setMode("signup")}
-                    type="button"
-                  >
-                    Create account
-                  </button>
-                  <button
-                    className="rounded-md border border-white/16 bg-white/8 px-5 py-3 text-sm font-extrabold text-white transition hover:bg-white/12"
-                    onClick={() => setMode("login")}
-                    type="button"
-                  >
-                    Sign in
-                  </button>
                 </div>
               </div>
 
-              <div className="relative max-w-2xl">
-                <div className="aspect-[16/10] rounded-md border border-dashed border-white/18 bg-white/[0.03] shadow-[0_24px_80px_rgba(0,0,0,0.22)]" />
+              <div className="max-w-[300px] ">
+                <div className="overflow-hidden">
+                  <Image
+                    alt="StockZeo app preview"
+                    className="h-auto w-full"
+                    priority
+                    src={homeDeviceMockup}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -155,7 +149,7 @@ export default function PublicAuthLanding({
                 className={cn(
                   "rounded-md px-4 py-3 text-sm font-extrabold transition",
                   isLogin
-                    ? "bg-white text-[#111913] shadow-sm"
+                    ? "bg-[#ffffff77] text-[#000000] shadow-sm"
                     : "text-white/58 hover:text-white"
                 )}
                 onClick={() => setMode("login")}
@@ -167,8 +161,8 @@ export default function PublicAuthLanding({
                 className={cn(
                   "rounded-md px-4 py-3 text-sm font-extrabold transition",
                   !isLogin
-                    ? "bg-white text-[#111913] shadow-sm"
-                    : "text-white/58 hover:text-white"
+                    ? "bg-[#ffffff77] text-[#000000] shadow-sm"
+                    : "text-black/58 hover:text-white"
                 )}
                 onClick={() => setMode("signup")}
                 type="button"

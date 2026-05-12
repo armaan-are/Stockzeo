@@ -60,7 +60,7 @@ export default function AppSidebar({
   current: SidebarSection;
 }) {
   return (
-    <aside className="hidden border-r border-white/10 bg-white/[0.04] p-6 lg:block">
+    <aside className="hidden h-screen overflow-y-auto overscroll-contain border-r border-white/10 bg-white/[0.04] p-6 lg:sticky lg:top-0 lg:block">
       <Link className="block" href="/dashboard">
         <Image alt="StockZeo" className="h-auto w-32" priority src={logo} />
       </Link>

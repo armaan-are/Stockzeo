@@ -1,6 +1,7 @@
 import { logout } from "@/app/auth/actions";
 import AddCashButton from "@/components/add-cash-button";
 import AppSidebar from "@/components/app-sidebar";
+import StockSearchBar from "@/components/stock-search-bar";
 import { getCompanyProfile } from "@/lib/market/finnhub";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import Link from "next/link";
@@ -79,6 +80,25 @@ function formatCurrency(value: number) {
 
 function formatPercent(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+function getGreeting() {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    hour12: false,
+    timeZone: "America/New_York",
+  });
+  const hour = Number(formatter.format(new Date()));
+
+  if (hour < 12) {
+    return "Good Morning";
+  }
+
+  if (hour < 18) {
+    return "Good Afternoon";
+  }
+
+  return "Good Evening";
 }
 
 function getHoldingValue(holding: Holding) {
@@ -438,10 +458,6 @@ export default async function DashboardPage({
   const accountBalance = toDashboardMoney(cashBalance + portfolioBalance);
   const dailyChangeAmount = Number(portfolio?.daily_change_amount ?? 0);
   const dailyChangePercent = Number(portfolio?.daily_change_percent ?? 0);
-  const totalGain =
-    Number(portfolio?.realized_gain_loss ?? 0) +
-    Number(portfolio?.unrealized_gain_loss ?? portfolioBalance - startingBalance);
-  const watchlistCount = watchlistCountResult.count ?? 0;
   const chartPoints = buildChartPoints({
     currentPortfolioBalance: portfolioBalance,
     historyStartDate,
@@ -449,6 +465,8 @@ export default async function DashboardPage({
     trades: chartTrades,
   });
   const chart = getChartModel(chartPoints);
+  const firstName = profile?.["First Name"]?.trim() || "There";
+  const greeting = getGreeting();
   const setupErrors = [
     profileResult.error?.message,
     portfolioResult.error?.message,
@@ -463,12 +481,16 @@ export default async function DashboardPage({
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white font-bold">
-      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
+      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="dashboard" />
 
-        <div className="px-5 py-6 sm:px-8 lg:px-10">
+        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
           <header className="flex items-center justify-between gap-4">
-            <div />
+            <div>
+              <h1 className="text-5xl font-semibold tracking-tight sm:text-6xl">
+                {greeting}
+              </h1>
+            </div>
             <form action={logout}>
               <button
                 className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/10"
@@ -479,14 +501,15 @@ export default async function DashboardPage({
             </form>
           </header>
 
+          <div className="mt-6">
+            <StockSearchBar />
+          </div>
+
           <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
             <section>
               <section>
-                                <p className="mt-2 text-6xl font-semibold tracking-tight sm:text-7xl">
+                <p className="mt-2 text-6xl font-semibold tracking-tight text-[#1D8B6B] sm:text-7xl">
                   {formatCurrency(portfolioBalance)}
-                </p>
-                <p className="text-large font-black tracking-[0.18em] pad text-emerald-300">
-                   Balance
                 </p>
 
                 <div className="mt-5 grid max-w-2xl gap-4 border-y border-white/10 py-4 sm:grid-cols-2">
@@ -494,7 +517,7 @@ export default async function DashboardPage({
                     <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
                       Cash balance
                     </p>
-                    <p className="mt-1 text-2xl font-black">
+                    <p className="mt-1 text-2xl font-black text-[#71717C]">
                       {formatCurrency(cashBalance)}
                     </p>
                   </div>
@@ -502,7 +525,7 @@ export default async function DashboardPage({
                     <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
                       Total account
                     </p>
-                    <p className="mt-1 text-2xl font-black">
+                    <p className="mt-1 text-2xl font-black text-[#71717C]">
                       {formatCurrency(accountBalance)}
                     </p>
                   </div>
@@ -562,12 +585,12 @@ export default async function DashboardPage({
                         >
                           <stop
                             offset="0%"
-                            stopColor="#34d399"
+                            stopColor="#579EBF"
                             stopOpacity="0.28"
                           />
                           <stop
                             offset="100%"
-                            stopColor="#34d399"
+                            stopColor="#579EBF"
                             stopOpacity="0"
                           />
                         </linearGradient>
@@ -632,7 +655,7 @@ export default async function DashboardPage({
                         <path
                           d={chart.linePath}
                           fill="none"
-                          stroke="#34d399"
+                          stroke="#579EBF"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           strokeWidth="4"
@@ -645,7 +668,7 @@ export default async function DashboardPage({
                           fill="#0B1426"
                           key={`${point.x}-${point.y}`}
                           r="4"
-                          stroke="#34d399"
+                          stroke="#579EBF"
                           strokeWidth="2"
                         />
                       ))}
@@ -846,33 +869,6 @@ export default async function DashboardPage({
                     </p>
                   )}
                 </div>
-              </section>
-
-              <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
-                <h2 className="text-lg font-semibold">My Account</h2>
-                <dl className="mt-4 space-y-3 text-sm">
-                  <div>
-                    <dt className="text-zinc-500">Email</dt>
-                    <dd className="break-all text-zinc-200">
-                      {profile?.email || user.email}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-zinc-500">Watchlist</dt>
-                    <dd className="text-zinc-200">{watchlistCount} symbols</dd>
-                  </div>
-                  <div>
-                    <dt className="text-zinc-500">Total gain/loss</dt>
-                    <dd
-                      className={
-                        totalGain >= 0 ? "text-emerald-300" : "text-red-300"
-                      }
-                    >
-                      {totalGain >= 0 ? "+" : ""}
-                      {formatCurrency(totalGain)}
-                    </dd>
-                  </div>
-                </dl>
               </section>
             </aside>
           </div>

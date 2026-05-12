@@ -21,10 +21,10 @@ export default async function SettingsPage() {
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white">
-      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
+      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="settings" />
 
-        <div className="px-5 py-6 sm:px-8 lg:px-10">
+        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
           <header className="flex items-center justify-between gap-4">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-300">
