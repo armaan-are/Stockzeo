@@ -1,6 +1,6 @@
 import { apiError, apiOk } from "@/lib/api/responses";
+import type { MarketQuote } from "@/lib/market/finnhub";
 import {
-  MarketQuote,
   getCandles,
   getCompanyNews,
   getCompanyProfile,
@@ -16,30 +16,33 @@ export async function GET(
   const { symbol } = await context.params;
 
   try {
-    const quote = await getStockQuote(symbol);
-    const [profileResult, candlesResult, newsResult] = await Promise.allSettled([
-      getCompanyProfile(symbol),
-      getCandles(symbol, 180),
-      getCompanyNews(symbol),
+    const quoteRequest = getStockQuote(symbol);
+    const profileRequest = getCompanyProfile(symbol);
+    const candlesRequest = getCandles(symbol, 180);
+    const newsRequest = getCompanyNews(symbol);
+    const [quote, settled] = await Promise.all([
+      quoteRequest,
+      Promise.allSettled([profileRequest, candlesRequest, newsRequest]),
     ]);
+    const [settledProfile, settledCandles, settledNews] = settled;
     const warnings = [
-      profileResult.status === "rejected"
-        ? getProviderWarning("profile", profileResult.reason)
+      settledProfile.status === "rejected"
+        ? getProviderWarning("profile", settledProfile.reason)
         : null,
-      newsResult.status === "rejected"
-        ? getProviderWarning("news", newsResult.reason)
+      settledNews.status === "rejected"
+        ? getProviderWarning("news", settledNews.reason)
         : null,
     ].filter(Boolean);
 
     const candles =
-      candlesResult.status === "fulfilled" && candlesResult.value.length
-        ? candlesResult.value
+      settledCandles.status === "fulfilled" && settledCandles.value.length
+        ? settledCandles.value
         : getQuoteFallbackCandles(quote);
 
     return apiOk({
       candles,
-      news: newsResult.status === "fulfilled" ? newsResult.value : [],
-      profile: profileResult.status === "fulfilled" ? profileResult.value : {},
+      news: settledNews.status === "fulfilled" ? settledNews.value : [],
+      profile: settledProfile.status === "fulfilled" ? settledProfile.value : {},
       quote,
       warnings,
     });

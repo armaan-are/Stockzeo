@@ -167,6 +167,8 @@ export default function TradeDesk({
   const holding = account.holdings.find(
     (item) => item.symbol?.toUpperCase() === selectedSymbol
   );
+  const cashBalance = Number(account.portfolio?.cash_balance ?? 0);
+  const portfolioBalance = Number(account.portfolio?.total_value ?? 0);
   const chart = useMemo(
     () => getChartModel(details?.candles ?? []),
     [details?.candles]
@@ -506,6 +508,7 @@ export default function TradeDesk({
 
           <div className="mt-5 space-y-3 text-sm font-bold">
             <Row label="Symbol" value={selectedSymbol} />
+            <Row label="Available cash" value={formatCurrency(cashBalance)} />
             <Row
               label="Estimated price"
               value={details ? formatCurrency(details.quote.currentPrice) : "--"}
@@ -539,6 +542,7 @@ export default function TradeDesk({
         <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
           <h2 className="text-lg font-bold">Position</h2>
           <dl className="mt-4 space-y-3 text-sm">
+            <Row label="Portfolio" value={formatCurrency(portfolioBalance)} />
             <Row
               label="Owned"
               value={`${Number(holding?.quantity ?? 0).toLocaleString()} shares`}

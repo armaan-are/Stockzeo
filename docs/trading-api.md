@@ -2,6 +2,24 @@
 
 Stockzeo keeps all trading mutations server-side. Client code can request an order, but the server fetches the current Finnhub quote before it writes holdings, trades, portfolio totals, or portfolio history.
 
+## Balance Model
+
+Stockzeo tracks cash and invested portfolio value separately:
+
+- `cash_balance` is buying power and is the only value changed by deposits.
+- `total_value` is the invested portfolio balance, calculated from holdings after trades.
+- Total account value is displayed as cash plus invested portfolio value.
+- `portfolio_history` stores both `cash_balance` and invested `total_value` for the current day.
+- New accounts start with `1000` in paper cash and `0` invested portfolio balance.
+
+## Market Data Cache
+
+Finnhub data is read through a server-side cache in `lib/market/cache.ts`.
+Quote data uses a short TTL so trading screens stay near realtime, while
+profiles, candles, search, and news use longer TTLs to avoid exceeding the
+60-calls-per-minute Finnhub limit. Cache misses are deduplicated per key, and
+stale data can be reused briefly if Finnhub is slow or unavailable.
+
 ## Environment
 
 Required for market data:
@@ -51,7 +69,8 @@ Returns broad market news from Finnhub for the `/trade` discovery page.
 
 ### `POST /api/portfolio/deposit`
 
-Adds paper cash to the authenticated user's portfolio and updates today's `portfolio_history` row.
+Adds paper cash to the authenticated user's cash balance and updates today's
+`portfolio_history` row without increasing invested portfolio value.
 
 JSON body:
 
@@ -95,7 +114,7 @@ Server behavior:
 - Fetches the current Finnhub quote server-side.
 - Rejects buys with insufficient cash.
 - Rejects sells with insufficient shares.
-- Writes `holdings`, `trades`, `portfolios`, and today's `portfolio_history` snapshot.
+- Writes `holdings`, `trades`, cash balance, invested portfolio value, and today's `portfolio_history` snapshot.
 - Returns the refreshed account snapshot for the UI.
 
 ## Database Notes

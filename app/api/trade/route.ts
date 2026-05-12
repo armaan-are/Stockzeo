@@ -46,10 +46,14 @@ export async function POST(request: Request) {
       return apiError("You must be signed in to trade.", 401);
     }
 
-    const [quote, profile] = await Promise.all([
+    const [quote, profileResult] = await Promise.all([
       getStockQuote(symbol),
-      getCompanyProfile(symbol),
+      getCompanyProfile(symbol).then(
+        (profile) => ({ profile }),
+        () => ({ profile: null })
+      ),
     ]);
+    const profile = profileResult.profile;
     const price = toPrice(quote.currentPrice);
     const quantity =
       orderMode === "dollars"
@@ -89,7 +93,7 @@ export async function POST(request: Request) {
         dailyChangePercent: quote.changePercent,
         existingHolding,
         price,
-        profileName: profile.name,
+        profileName: profile?.name,
         quantity,
         supabase,
         symbol,
@@ -135,7 +139,7 @@ export async function POST(request: Request) {
         Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0),
       0
     );
-    const totalValue = toMoney(updatedCash + holdingsValue);
+    const portfolioValue = toMoney(holdingsValue);
     const unrealizedGainLoss = toMoney(
       holdingsAfterTrade.reduce(
         (total, holding) =>
@@ -152,7 +156,7 @@ export async function POST(request: Request) {
       .update({
         cash_balance: updatedCash,
         realized_gain_loss: toMoney(realizedGainLoss + realizedDelta),
-        total_value: totalValue,
+        total_value: portfolioValue,
         unrealized_gain_loss: unrealizedGainLoss,
         updated_at: new Date().toISOString(),
       })
@@ -162,7 +166,7 @@ export async function POST(request: Request) {
       throw new Error(portfolioError.message);
     }
 
-    await writePortfolioSnapshot(supabase, user.id, updatedCash, totalValue);
+    await writePortfolioSnapshot(supabase, user.id, updatedCash, portfolioValue);
     revalidatePath("/dashboard");
     revalidatePath("/trade");
     revalidatePath(`/trade/${symbol}`);

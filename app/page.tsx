@@ -1,17 +1,31 @@
+import PublicAuthLanding from "@/components/public-auth-landing";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
-  if (!hasSupabaseConfig()) {
-    redirect("/login");
+export default async function Home({
+  searchParams,
+}: {
+  searchParams?: Promise<{ authError?: string; mode?: string }>;
+}) {
+  if (hasSupabaseConfig()) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      redirect("/dashboard");
+    }
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const resolvedSearchParams = await searchParams;
+  const mode = resolvedSearchParams?.mode === "signup" ? "signup" : "login";
+  const authError =
+    resolvedSearchParams?.authError === "missing-config"
+      ? "Add your Supabase URL and anon key to .env.local."
+      : resolvedSearchParams?.authError;
 
-  redirect(user ? "/dashboard" : "/login");
+  return <PublicAuthLanding authError={authError} initialMode={mode} />;
 }

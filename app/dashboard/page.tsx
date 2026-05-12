@@ -1,4 +1,7 @@
 import { logout } from "@/app/auth/actions";
+import AddCashButton from "@/components/add-cash-button";
+import AppSidebar from "@/components/app-sidebar";
+import { getCompanyProfile } from "@/lib/market/finnhub";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -27,6 +30,11 @@ type PortfolioHistoryPoint = {
   cash_balance: number | null;
   recorded_on: string | null;
   total_value: number | null;
+};
+
+type ChartPoint = {
+  timestamp: number;
+  total_value: number;
 };
 
 type Holding = {
@@ -77,6 +85,10 @@ function getHoldingValue(holding: Holding) {
   return Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0);
 }
 
+function toDashboardMoney(value: number) {
+  return Number(value.toFixed(2));
+}
+
 type HistoryRange = "1m" | "3m" | "1y" | "all" | "custom";
 
 const historyRanges: { label: string; value: HistoryRange }[] = [
@@ -109,41 +121,178 @@ function getHistoryStartDate(range: HistoryRange) {
   return date.toISOString().slice(0, 10);
 }
 
-function getChartPath(points: PortfolioHistoryPoint[]) {
+function getChartModel(points: ChartPoint[]) {
   if (!points.length) {
-    return "";
+    return {
+      fillPath: "",
+      linePath: "",
+      points: [] as { x: number; y: number }[],
+      xTicks: [] as { label: string; x: number }[],
+      yTicks: [] as { label: string; y: number }[],
+    };
   }
 
-  const width = 640;
-  const height = 180;
-  const padding = 14;
+  const width = 720;
+  const height = 240;
+  const left = 72;
+  const right = 18;
+  const top = 20;
+  const bottom = 36;
   const values = points.map((point) => Number(point.total_value ?? 0));
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  const domainPadding =
+    rawMax === rawMin
+      ? Math.max(Math.abs(rawMax) * 0.01, 100)
+      : (rawMax - rawMin) * 0.08;
+  const min = rawMin - domainPadding;
+  const max = rawMax + domainPadding;
   const spread = Math.max(max - min, 1);
-  const usableWidth = width - padding * 2;
-  const usableHeight = height - padding * 2;
+  const usableWidth = width - left - right;
+  const usableHeight = height - top - bottom;
+  const markerCoordinates = points.map((point, index) => {
+    const value = Number(point.total_value ?? 0);
+    const x =
+      points.length === 1
+        ? left + usableWidth / 2
+        : left + (index / (points.length - 1)) * usableWidth;
+    const y = top + (1 - (value - min) / spread) * usableHeight;
 
-  return points
-    .map((point, index) => {
-      const value = Number(point.total_value ?? 0);
-      const x =
-        points.length === 1
-          ? width / 2
-          : padding + (index / (points.length - 1)) * usableWidth;
-      const y = padding + (1 - (value - min) / spread) * usableHeight;
-
-      return `${index === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`;
-    })
+    return { x, y };
+  });
+  const lineCoordinates =
+    markerCoordinates.length === 1
+      ? [
+          { x: left, y: markerCoordinates[0].y },
+          { x: width - right, y: markerCoordinates[0].y },
+        ]
+      : markerCoordinates;
+  const linePath = lineCoordinates
+    .map(
+      (point, index) =>
+        `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
+    )
     .join(" ");
+  const xIndexes = Array.from(
+    new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])
+  );
+  const yValues = [max, min + spread / 2, min];
+
+  return {
+    fillPath: linePath
+      ? `${linePath} L ${lineCoordinates.at(-1)?.x.toFixed(2)} ${height - bottom} L ${lineCoordinates[0].x.toFixed(2)} ${height - bottom} Z`
+      : "",
+    linePath,
+    points: markerCoordinates,
+    xTicks: xIndexes.map((index) => ({
+      label: formatChartTick(points[index].timestamp, points),
+      x: markerCoordinates[index].x,
+    })),
+    yTicks: yValues.map((value) => ({
+      label: formatCurrency(value),
+      y: top + (1 - (value - min) / spread) * usableHeight,
+    })),
+  };
 }
 
-function getChartFillPath(linePath: string) {
-  if (!linePath) {
-    return "";
+function formatChartTick(timestamp: number, points: ChartPoint[]) {
+  const sameDay = points.every(
+    (point) =>
+      new Date(point.timestamp).toDateString() === new Date(timestamp).toDateString()
+  );
+
+  return new Date(timestamp).toLocaleDateString("en-US", {
+    day: "numeric",
+    hour: sameDay ? "numeric" : undefined,
+    minute: sameDay ? "2-digit" : undefined,
+    month: "short",
+  });
+}
+
+function buildChartPoints({
+  currentPortfolioBalance,
+  historyStartDate,
+  portfolioHistory,
+  trades,
+}: {
+  currentPortfolioBalance: number;
+  historyStartDate: string | null;
+  portfolioHistory: PortfolioHistoryPoint[];
+  trades: Trade[];
+}) {
+  const events: ChartPoint[] = [];
+
+  portfolioHistory.forEach((point) => {
+    if (!point.recorded_on) {
+      return;
+    }
+
+    events.push({
+      timestamp: new Date(`${point.recorded_on}T23:59:00`).getTime(),
+      total_value: Number(point.total_value ?? 0),
+    });
+  });
+
+  let runningPortfolioValue = 0;
+  const sortedTrades = [...trades].sort((left, right) =>
+    (left.created_at ?? "").localeCompare(right.created_at ?? "")
+  );
+
+  sortedTrades.forEach((trade) => {
+    if (!trade.created_at) {
+      return;
+    }
+
+    const amount = Number(trade.total_amount ?? 0);
+
+    if (trade.side === "buy") {
+      runningPortfolioValue += amount;
+    } else if (trade.side === "sell") {
+      runningPortfolioValue = Math.max(0, runningPortfolioValue - amount);
+    }
+
+    events.push({
+      timestamp: new Date(trade.created_at).getTime(),
+      total_value: toDashboardMoney(runningPortfolioValue),
+    });
+  });
+
+  events.sort((left, right) => left.timestamp - right.timestamp);
+
+  const filteredPoints = historyStartDate
+    ? events.filter(
+        (point) => point.timestamp >= new Date(`${historyStartDate}T00:00:00`).getTime()
+      )
+    : events;
+
+  const anchorPoint =
+    historyStartDate && events.length
+      ? [...events]
+          .reverse()
+          .find(
+            (point) =>
+              point.timestamp < new Date(`${historyStartDate}T00:00:00`).getTime()
+          )
+      : null;
+
+  const points = [
+    ...(anchorPoint ? [anchorPoint] : []),
+    ...filteredPoints,
+  ];
+
+  const nowPoint = {
+    timestamp: Date.now(),
+    total_value: currentPortfolioBalance,
+  };
+
+  const chartPoints = points.length ? points : [nowPoint];
+  const lastPoint = chartPoints.at(-1);
+
+  if (!lastPoint || lastPoint.total_value !== currentPortfolioBalance) {
+    chartPoints.push(nowPoint);
   }
 
-  return `${linePath} L 626 180 L 14 180 Z`;
+  return chartPoints;
 }
 
 export default async function DashboardPage({
@@ -178,6 +327,7 @@ export default async function DashboardPage({
     portfolioHistoryResult,
     holdingsListResult,
     tradesResult,
+    chartTradesResult,
     watchlistCountResult,
     achievementsResult,
     userAchievementsResult,
@@ -219,6 +369,18 @@ export default async function DashboardPage({
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(5),
+    historyStartDate
+      ? supabase
+          .from("trades")
+          .select("id,symbol,side,quantity,price,total_amount,created_at")
+          .eq("user_id", user.id)
+          .gte("created_at", `${historyStartDate}T00:00:00`)
+          .order("created_at", { ascending: true })
+      : supabase
+          .from("trades")
+          .select("id,symbol,side,quantity,price,total_amount,created_at")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: true }),
     supabase
       .from("watchlist_items")
       .select("id", { count: "exact", head: true })
@@ -240,10 +402,24 @@ export default async function DashboardPage({
     []) as PortfolioHistoryPoint[];
   const holdings = (holdingsListResult.data ?? []) as Holding[];
   const trades = (tradesResult.data ?? []) as Trade[];
+  const chartTrades = (chartTradesResult.data ?? []) as Trade[];
   const achievements = (achievementsResult.data ??
     []) as AchievementDefinition[];
   const userAchievements = (userAchievementsResult.data ??
     []) as UserAchievement[];
+  const holdingProfileResults = await Promise.allSettled(
+    holdings
+      .map((holding) => holding.symbol?.toUpperCase())
+      .filter((symbol): symbol is string => Boolean(symbol))
+      .map(async (symbol) => [symbol, await getCompanyProfile(symbol)] as const)
+  );
+  const holdingLogos = new Map(
+    holdingProfileResults.flatMap((result) =>
+      result.status === "fulfilled" && result.value[1].logo
+        ? [[result.value[0], result.value[1].logo] as const]
+        : []
+    )
+  );
   const unlockedAchievements = new Map(
     userAchievements
       .filter((achievement) => achievement.achievement_id !== null)
@@ -253,37 +429,33 @@ export default async function DashboardPage({
       ])
   );
   const cashBalance = Number(portfolio?.cash_balance ?? 0);
-  const startingBalance = Number(portfolio?.starting_balance ?? 100000);
+  const startingBalance = Number(portfolio?.starting_balance ?? 1000);
   const holdingsValue = holdings.reduce(
     (total, holding) => total + getHoldingValue(holding),
     0
   );
-  const portfolioValue = Number(
-    portfolio?.total_value ?? cashBalance + holdingsValue
-  );
+  const portfolioBalance = toDashboardMoney(holdingsValue);
+  const accountBalance = toDashboardMoney(cashBalance + portfolioBalance);
   const dailyChangeAmount = Number(portfolio?.daily_change_amount ?? 0);
   const dailyChangePercent = Number(portfolio?.daily_change_percent ?? 0);
   const totalGain =
     Number(portfolio?.realized_gain_loss ?? 0) +
-    Number(portfolio?.unrealized_gain_loss ?? portfolioValue - startingBalance);
+    Number(portfolio?.unrealized_gain_loss ?? portfolioBalance - startingBalance);
   const watchlistCount = watchlistCountResult.count ?? 0;
-  const chartPoints = portfolioHistory.length
-    ? portfolioHistory
-    : [
-        {
-          cash_balance: cashBalance,
-          recorded_on: new Date().toISOString().slice(0, 10),
-          total_value: portfolioValue,
-        },
-      ];
-  const chartPath = getChartPath(chartPoints);
-  const chartFillPath = getChartFillPath(chartPath);
+  const chartPoints = buildChartPoints({
+    currentPortfolioBalance: portfolioBalance,
+    historyStartDate,
+    portfolioHistory,
+    trades: chartTrades,
+  });
+  const chart = getChartModel(chartPoints);
   const setupErrors = [
     profileResult.error?.message,
     portfolioResult.error?.message,
     portfolioHistoryResult.error?.message,
     holdingsListResult.error?.message,
     tradesResult.error?.message,
+    chartTradesResult.error?.message,
     watchlistCountResult.error?.message,
     achievementsResult.error?.message,
     userAchievementsResult.error?.message,
@@ -292,29 +464,11 @@ export default async function DashboardPage({
   return (
     <main className="min-h-screen bg-[#0B1426] text-white font-bold">
       <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
-        <aside className="hidden border-r border-white/10 bg-white/[0.04] p-6 lg:block">
-          <p className="text-lg font-semibold">StockZeo</p>
-          <nav className="mt-8 space-y-3 text-sm text-zinc-400">
-            <p className="rounded-xl bg-white/10 px-4 py-3 text-white">
-              Dashboard
-            </p>
-            <Link
-              className="block rounded-xl px-4 py-3 hover:bg-white/10 hover:text-white"
-              href="/trade"
-            >
-              Trade
-            </Link>
-            <p className="px-4 py-3">Challenges</p>
-            <p className="px-4 py-3">Portfolio</p>
-            <p className="px-4 py-3">Activity</p>
-            <p className="px-4 py-3">Settings</p>
-          </nav>
-        </aside>
+        <AppSidebar current="dashboard" />
 
         <div className="px-5 py-6 sm:px-8 lg:px-10">
           <header className="flex items-center justify-between gap-4">
-            <div>
-            </div>
+            <div />
             <form action={logout}>
               <button
                 className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/10"
@@ -325,21 +479,36 @@ export default async function DashboardPage({
             </form>
           </header>
 
-          <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_280px]">
+          <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
             <section>
-              <div className="max-w-sm rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-zinc-500">
-                Search markets, assets, or symbols
-              </div>
+              <section>
+                                <p className="mt-2 text-6xl font-semibold tracking-tight sm:text-7xl">
+                  {formatCurrency(portfolioBalance)}
+                </p>
+                <p className="text-large font-black tracking-[0.18em] pad text-emerald-300">
+                   Balance
+                </p>
 
-              <section className="mt-8">
-                <p className="text-xs font-semibold tracking-widest text-zinc-500">
-                  Balance
-                </p>
-                <p className="mt-2 text-7xl font-semibold tracking-tight">
-                  {formatCurrency(portfolioValue)}
-                </p>
+                <div className="mt-5 grid max-w-2xl gap-4 border-y border-white/10 py-4 sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
+                      Cash balance
+                    </p>
+                    <p className="mt-1 text-2xl font-black">
+                      {formatCurrency(cashBalance)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
+                      Total account
+                    </p>
+                    <p className="mt-1 text-2xl font-black">
+                      {formatCurrency(accountBalance)}
+                    </p>
+                  </div>
+                </div>
                 <div
-                  className={`mt-4 inline-flex rounded-xl px-4 py-2 text-sm font-medium ${
+                  className={`mt-4 inline-flex rounded-full px-4 py-2 text-sm font-bold ${
                     dailyChangeAmount >= 0
                       ? "bg-emerald-400/10 text-emerald-300"
                       : "bg-red-400/10 text-red-300"
@@ -350,15 +519,12 @@ export default async function DashboardPage({
                   {formatPercent(dailyChangePercent)} today
                 </div>
 
-                <div className="mt-7 max-w-3xl rounded-2xl border border-white/10 bg-[#111827]/80 p-4 shadow-[0_16px_50px_rgba(0,0,0,0.18)]">
+                <div className="mt-8 max-w-5xl">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-semibold text-white">
-                        Portfolio balance over time
-                      </p>
-                      <p className="mt-1 text-xs font-medium text-zinc-500">
-                        {chartPoints.length} database point
-                        {chartPoints.length === 1 ? "" : "s"}
+                      <h2 className="text-xl font-bold">Portfolio over time</h2>
+                      <p className="mt-1 text-xs font-semibold text-zinc-500">
+                        Trade events and daily portfolio snapshots
                       </p>
                     </div>
                     <div className="flex rounded-full bg-black/20 p-1">
@@ -366,7 +532,7 @@ export default async function DashboardPage({
                         <a
                           className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
                             selectedRange === range.value
-                              ? "bg-violet-400 text-black"
+                              ? "bg-emerald-300 text-black"
                               : "text-zinc-400 hover:text-white"
                           }`}
                           href={`/dashboard?range=${range.value}`}
@@ -378,13 +544,13 @@ export default async function DashboardPage({
                     </div>
                   </div>
 
-                  <div className="mt-5 h-48 overflow-hidden rounded-xl ">
+                  <div className="mt-5 h-72 overflow-hidden">
                     <svg
                       aria-label="Portfolio balance chart"
                       className="h-full w-full"
                       preserveAspectRatio="none"
                       role="img"
-                      viewBox="0 0 640 180"
+                      viewBox="0 0 720 240"
                     >
                       <defs>
                         <linearGradient
@@ -406,23 +572,65 @@ export default async function DashboardPage({
                           />
                         </linearGradient>
                       </defs>
-                      {[40, 80, 120, 160].map((y) => (
+                      {chart.yTicks.map((tick) => (
                         <line
-                          key={y}
-                          stroke="rgba(255,255,255,0.06)"
+                          key={tick.label}
+                          stroke="rgba(255,255,255,0.08)"
                           strokeWidth="1"
-                          x1="0"
-                          x2="640"
-                          y1={y}
-                          y2={y}
+                          x1="72"
+                          x2="702"
+                          y1={tick.y}
+                          y2={tick.y}
                         />
                       ))}
-                      {chartFillPath ? (
-                        <path d={chartFillPath} fill="url(#portfolioChartFill)" />
+                      <line
+                        stroke="rgba(255,255,255,0.18)"
+                        strokeWidth="1"
+                        x1="72"
+                        x2="72"
+                        y1="20"
+                        y2="204"
+                      />
+                      <line
+                        stroke="rgba(255,255,255,0.18)"
+                        strokeWidth="1"
+                        x1="72"
+                        x2="702"
+                        y1="204"
+                        y2="204"
+                      />
+                      {chart.yTicks.map((tick) => (
+                        <text
+                          fill="rgba(255,255,255,0.55)"
+                          fontSize="11"
+                          fontWeight="700"
+                          key={tick.label}
+                          textAnchor="end"
+                          x="62"
+                          y={tick.y + 4}
+                        >
+                          {tick.label}
+                        </text>
+                      ))}
+                      {chart.xTicks.map((tick) => (
+                        <text
+                          fill="rgba(255,255,255,0.5)"
+                          fontSize="11"
+                          fontWeight="700"
+                          key={`${tick.label}-${tick.x}`}
+                          textAnchor="middle"
+                          x={tick.x}
+                          y="228"
+                        >
+                          {tick.label}
+                        </text>
+                      ))}
+                      {chart.fillPath ? (
+                        <path d={chart.fillPath} fill="url(#portfolioChartFill)" />
                       ) : null}
-                      {chartPath ? (
+                      {chart.linePath ? (
                         <path
-                          d={chartPath}
+                          d={chart.linePath}
                           fill="none"
                           stroke="#34d399"
                           strokeLinecap="round"
@@ -430,34 +638,32 @@ export default async function DashboardPage({
                           strokeWidth="4"
                         />
                       ) : null}
+                      {chart.points.map((point) => (
+                        <circle
+                          cx={point.x}
+                          cy={point.y}
+                          fill="#0B1426"
+                          key={`${point.x}-${point.y}`}
+                          r="4"
+                          stroke="#34d399"
+                          strokeWidth="2"
+                        />
+                      ))}
                     </svg>
                   </div>
                 </div>
               </section>
 
-              <section className="mt-8 grid max-w-[600px] max-h-[600px] grid-cols-4 gap-2.5 sm:gap-3">
-                <form action="/api/portfolio/deposit" method="post">
-                  <input name="amount" type="hidden" value="10000" />
-                  <button
-                    className="flex h-[104px] w-full flex-col items-start justify-between rounded-[9px] border border-[#242b3f] bg-[#181d2d] px-4 py-[17px] text-left shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition duration-200 hover:border-white/15 hover:bg-[#1b2235]"
-                    type="submit"
-                  >
-                    <span className="text-base font-semibold text-violet-300">
-                      +
-                    </span>
-                    <span className="block text-[16px] font-bold leading-none text-white">
-                      Deposit
-                    </span>
-                  </button>
-                </form>
+              <section className="mt-8 grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
+                <AddCashButton />
                 <Link
-                  className="flex h-[104px] flex-col items-start justify-between rounded-[9px] border border-[#242b3f] bg-[#181d2d] px-4 py-[17px] text-left shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition duration-200 hover:border-white/15 hover:bg-[#1b2235]"
+                  className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
                   href="/trade"
                 >
-                  <span className="text-base font-semibold text-indigo-300">
+                  <span className="text-2xl font-black text-sky-300">
                     &lt;&gt;
                   </span>
-                  <span className="block text-[16px] font-bold leading-none text-white">
+                  <span className="block text-xl font-black leading-none text-white">
                     Trade
                   </span>
                 </Link>
@@ -466,14 +672,14 @@ export default async function DashboardPage({
                   { color: "text-red-300", icon: "H", label: "History" },
                 ].map((action) => (
                   <button
-                    className="flex h-[104px] flex-col items-start justify-between rounded-[9px] border border-[#242b3f] bg-[#181d2d] px-4 py-[17px] text-left shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition duration-200 hover:border-white/15 hover:bg-[#1b2235]"
+                    className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
                     key={action.label}
                     type="button"
                   >
-                    <span className={`text-base font-semibold ${action.color}`}>
+                    <span className={`text-2xl font-black ${action.color}`}>
                       {action.icon}
                     </span>
-                    <span className="block text-[16px] font-bold leading-none text-white">
+                    <span className="block text-xl font-black leading-none text-white">
                       {action.label}
                     </span>
                   </button>
@@ -483,46 +689,68 @@ export default async function DashboardPage({
               <section className="mt-8 grid gap-6 lg:grid-cols-2">
                 <div>
                   <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-semibold">My Holdings</h2>
-                    <p className="text-xs font-semibold text-indigo-300">
+                    <h2 className="text-[25px] font-bold">My Holdings</h2>
+                    <p className="text-xs font-semibold text-emerald-300">
                       {holdings.length} total
                     </p>
                   </div>
-                  <div className="mt-4 space-y-3">
+                  <div className="mt-4 divide-y divide-white/10">
                     {holdings.length ? (
-                      holdings.map((holding) => (
-                        <article
-                          className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.05] p-4"
-                          key={holding.id}
-                        >
-                          <div>
-                            <p className="font-semibold">
-                              {holding.symbol || "Unknown"}
-                            </p>
-                            <p className="text-xs text-zinc-500">
-                              {holding.company_name || "No company name"}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-semibold">
-                              {formatCurrency(getHoldingValue(holding))}
-                            </p>
-                            <p
-                              className={`text-xs ${
-                                Number(holding.daily_change_percent ?? 0) >= 0
-                                  ? "text-emerald-300"
-                                  : "text-red-300"
-                              }`}
-                            >
-                              {formatPercent(
-                                Number(holding.daily_change_percent ?? 0)
-                              )}
-                            </p>
-                          </div>
-                        </article>
-                      ))
+                      holdings.map((holding) => {
+                        const symbol = holding.symbol?.toUpperCase() || "";
+                        const logoUrl = holdingLogos.get(symbol);
+
+                        return (
+                          <Link
+                            className="flex items-center justify-between gap-4 py-4 transition hover:bg-white/[0.03]"
+                            href={symbol ? `/trade/${symbol}` : "/trade"}
+                            key={holding.id}
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-white">
+                                {logoUrl ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    alt=""
+                                    className="h-full w-full object-contain p-1.5"
+                                    src={logoUrl}
+                                  />
+                                ) : (
+                                  <span className="text-xs font-black text-black">
+                                    {(symbol || "?").slice(0, 2)}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold">
+                                  {symbol || "Unknown"}
+                                </p>
+                                <p className="truncate text-xs text-zinc-500">
+                                  {holding.company_name || "No company name"}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-semibold">
+                                {formatCurrency(getHoldingValue(holding))}
+                              </p>
+                              <p
+                                className={`text-xs ${
+                                  Number(holding.daily_change_percent ?? 0) >= 0
+                                    ? "text-emerald-300"
+                                    : "text-red-300"
+                                }`}
+                              >
+                                {formatPercent(
+                                  Number(holding.daily_change_percent ?? 0)
+                                )}
+                              </p>
+                            </div>
+                          </Link>
+                        );
+                      })
                     ) : (
-                      <div className="rounded-xl border border-dashed border-white/10 p-6 text-sm text-zinc-500">
+                      <div className="py-6 text-sm text-zinc-500">
                         No holdings in the database yet.
                       </div>
                     )}
@@ -531,18 +759,15 @@ export default async function DashboardPage({
 
                 <div>
                   <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-semibold">Recent Activity</h2>
-                    <p className="text-xs font-semibold text-indigo-300">
+                    <h2 className="text-[25px] font-bold">Recent Activity</h2>
+                    <p className="text-xs font-semibold text-emerald-300">
                       Export CSV
                     </p>
                   </div>
-                  <div className="mt-4 space-y-3">
+                  <div className="mt-4 divide-y divide-white/10">
                     {trades.length ? (
                       trades.map((trade) => (
-                        <article
-                          className="rounded-xl border border-white/10 bg-white/[0.05] p-4"
-                          key={trade.id}
-                        >
+                        <article className="py-4" key={trade.id}>
                           <div className="flex items-start justify-between gap-4">
                             <div>
                               <p className="font-semibold">
@@ -575,7 +800,7 @@ export default async function DashboardPage({
                         </article>
                       ))
                     ) : (
-                      <div className="rounded-xl border border-dashed border-white/10 p-6 text-sm text-zinc-500">
+                      <div className="py-6 text-sm text-zinc-500">
                         No trades in the database yet.
                       </div>
                     )}

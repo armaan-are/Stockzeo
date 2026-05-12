@@ -42,19 +42,15 @@ type NewsItem = {
   url: string;
 };
 
-const browseGroups = [
-  {
-    label: "AI leaders",
-    symbols: ["NVDA", "MSFT", "GOOGL", "META"],
-  },
-  {
-    label: "Consumer giants",
-    symbols: ["AAPL", "AMZN", "COST", "WMT"],
-  },
-  {
-    label: "Financial bellwethers",
-    symbols: ["JPM", "V", "MA", "BAC"],
-  },
+const fallbackSymbols = [
+  "NVDA",
+  "AAPL",
+  "MSFT",
+  "TSLA",
+  "AMZN",
+  "GOOGL",
+  "META",
+  "JPM",
 ];
 
 function formatCurrency(value: number) {
@@ -71,11 +67,74 @@ function formatPercent(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
+function formatDateTime(timestamp: number) {
+  return new Date(timestamp * 1000).toLocaleString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function getMutedGradient(symbol: string) {
+  const palettes: Record<string, [string, string]> = {
+    AAPL: ["#2a3a4d", "#1a232f"],
+    NVDA: ["#263828", "#17251b"],
+    MSFT: ["#2c3644", "#1a212d"],
+    TSLA: ["#3a2a2a", "#231717"],
+    AMZN: ["#3a3126", "#241d14"],
+    GOOGL: ["#2b2a3b", "#1b1a28"],
+    META: ["#253448", "#1a2432"],
+    JPM: ["#2c3340", "#1b2028"],
+    V: ["#343040", "#211d2a"],
+    MA: ["#3b2e28", "#261b16"],
+  };
+
+  const [from, to] = palettes[symbol] ?? ["#2a313d", "#1a1f27"];
+  return `linear-gradient(145deg, ${from}, ${to})`;
+}
+
+function getMiniSeries(seed: number) {
+  const points: number[] = [];
+  let value = 62 + (seed % 14);
+
+  for (let index = 0; index < 18; index += 1) {
+    const wave = Math.sin((index + seed) / 2.8) * 6;
+    const drift = ((seed % 7) - 3) * 0.35;
+    value = Math.max(18, Math.min(98, value + wave * 0.2 + drift));
+    points.push(Number(value.toFixed(2)));
+  }
+
+  return points;
+}
+
+function getMiniPath(values: number[]) {
+  const width = 210;
+  const height = 58;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const spread = Math.max(max - min, 1);
+
+  return values
+    .map((value, index) => {
+      const x = (index / (values.length - 1)) * width;
+      const y = height - ((value - min) / spread) * height;
+      return `${index === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`;
+    })
+    .join(" ");
+}
+
+const railScrollbarClass =
+  "overflow-x-auto pb-4 [scrollbar-color:rgba(148,163,184,0.42)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/40 [&::-webkit-scrollbar-thumb]:border [&::-webkit-scrollbar-thumb]:border-transparent hover:[&::-webkit-scrollbar-thumb]:bg-slate-300/55";
+
 export default function TradeDiscovery({
   initialAccount,
 }: {
   initialAccount: AccountSnapshot;
 }) {
+  const cashBalance = Number(initialAccount.portfolio?.cash_balance ?? 0);
+  const portfolioBalance = Number(initialAccount.portfolio?.total_value ?? 0);
+  const accountBalance = cashBalance + portfolioBalance;
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [trending, setTrending] = useState<TrendingStock[]>([]);
@@ -84,23 +143,26 @@ export default function TradeDiscovery({
   useEffect(() => {
     let ignore = false;
 
-    async function loadDiscovery() {
-      const [trendingResponse, newsResponse] = await Promise.all([
-        fetch("/api/market/trending"),
-        fetch("/api/market/news"),
-      ]);
-      const trendingData = (await trendingResponse.json()) as {
-        stocks?: TrendingStock[];
-      };
-      const newsData = (await newsResponse.json()) as { news?: NewsItem[] };
+    async function loadTrending() {
+      const response = await fetch("/api/market/trending");
+      const data = (await response.json()) as { stocks?: TrendingStock[] };
 
       if (!ignore) {
-        setTrending(trendingData.stocks ?? []);
-        setNews(newsData.news ?? []);
+        setTrending(response.ok ? data.stocks ?? [] : []);
       }
     }
 
-    loadDiscovery();
+    async function loadNews() {
+      const response = await fetch("/api/market/news");
+      const data = (await response.json()) as { news?: NewsItem[] };
+
+      if (!ignore) {
+        setNews(response.ok ? data.news ?? [] : []);
+      }
+    }
+
+    loadTrending();
+    loadNews();
 
     return () => {
       ignore = true;
@@ -134,17 +196,25 @@ export default function TradeDiscovery({
     };
   }, [query]);
 
+  const movers = (trending.length
+    ? [...trending].sort((a, b) => b.changePercent - a.changePercent).slice(0, 8)
+    : fallbackSymbols.map((symbol) => ({
+        change: 0,
+        changePercent: 0,
+        exchange: "US",
+        logo: "",
+        name: symbol,
+        price: 0,
+        reason: "",
+        sector: "",
+        symbol,
+      }))) as TrendingStock[];
+
   return (
-    <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="mt-6 grid gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
       <section>
-        <div className="border-b border-white/10 pb-8">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">
-            Discover
-          </p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
-            Browse markets, news, and trade ideas
-          </h1>
-          <div className="relative mt-7 max-w-3xl">
+        <div className="pb-8">
+          <div className="relative max-w-3xl">
             <input
               className="w-full border-b border-white/20 bg-transparent px-0 py-4 text-xl font-bold outline-none transition placeholder:text-zinc-600 focus:border-emerald-300"
               onChange={(event) => setQuery(event.target.value)}
@@ -152,10 +222,10 @@ export default function TradeDiscovery({
               value={query}
             />
             {results.length ? (
-              <div className="absolute left-0 right-0 top-full z-10 border-x border-b border-white/10 bg-[#0B1426] shadow-2xl">
+              <div className="absolute left-0 right-0 top-full z-10 bg-[#0B1426]">
                 {results.slice(0, 7).map((result) => (
                   <Link
-                    className="flex items-center justify-between border-t border-white/10 px-4 py-3 transition hover:bg-white/[0.06]"
+                    className="flex items-center justify-between px-4 py-3 transition hover:bg-white/[0.06]"
                     href={`/trade/${result.symbol}`}
                     key={`${result.symbol}-${result.description}`}
                   >
@@ -177,26 +247,16 @@ export default function TradeDiscovery({
           </div>
         </div>
 
-        <section className="border-b border-white/10 py-8">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-zinc-500">
-                Internally tracked
-              </p>
-              <h2 className="mt-2 text-2xl font-bold">Trending stocks</h2>
-            </div>
-            <p className="hidden text-sm font-semibold text-zinc-500 sm:block">
-              Updated from Finnhub quotes
-            </p>
-          </div>
-
-          <div className="mt-5 flex gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <section className="py-8">
+          <h2 className="text-2xl font-bold">Trending stocks</h2>
+          <div className={`mt-5 flex gap-4 ${railScrollbarClass}`}>
             {trending.length ? (
               trending.map((stock) => (
                 <Link
-                  className="flex h-[126px] min-w-[148px] flex-col justify-between rounded-[9px] border border-[#242b3f] bg-[#181d2d] p-4 shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition hover:border-white/15 hover:bg-[#1b2235]"
+                  className="flex h-[186px] min-w-[198px] flex-col justify-between rounded-[10px] p-5 transition"
                   href={`/trade/${stock.symbol}`}
                   key={stock.symbol}
+                  style={{ background: getMutedGradient(stock.symbol) }}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-[9px] bg-white">
@@ -224,8 +284,8 @@ export default function TradeDiscovery({
                     </p>
                   </div>
                   <div>
-                    <p className="text-lg font-black">{stock.symbol}</p>
-                    <p className="mt-1 truncate text-xs font-bold text-zinc-500">
+                    <p className="text-xl font-black">{stock.symbol}</p>
+                    <p className="mt-1 truncate text-xs font-bold text-zinc-400">
                       {stock.name}
                     </p>
                   </div>
@@ -242,49 +302,84 @@ export default function TradeDiscovery({
           </div>
         </section>
 
-        <section className="border-b border-white/10 py-8">
-          <h2 className="text-2xl font-bold">Browse by theme</h2>
-          <div className="mt-5 grid gap-8 md:grid-cols-3">
-            {browseGroups.map((group) => (
-              <div key={group.label}>
-                <p className="text-sm font-bold uppercase tracking-[0.16em] text-zinc-500">
-                  {group.label}
-                </p>
-                <div className="mt-4 divide-y divide-white/10">
-                  {group.symbols.map((symbol) => (
-                    <Link
-                      className="flex items-center justify-between py-3 font-bold transition hover:text-emerald-300"
-                      href={`/trade/${symbol}`}
-                      key={symbol}
+        <section className="py-8">
+          <h2 className="text-2xl font-bold">Top movers today</h2>
+          <div
+            className={`mt-5 flex gap-4 overflow-x-auto pb-3 [scrollbar-color:rgba(148,163,184,0.42)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/40 [&::-webkit-scrollbar-thumb]:border [&::-webkit-scrollbar-thumb]:border-transparent hover:[&::-webkit-scrollbar-thumb]:bg-slate-300/55`}
+          >
+            {movers.map((stock, index) => {
+              const values = getMiniSeries(index + stock.symbol.charCodeAt(0));
+              const path = getMiniPath(values);
+              const tone =
+                stock.changePercent >= 0 ? "#86efac" : "rgba(248,113,113,0.9)";
+
+              return (
+                <Link
+                  className="min-w-[254px] bg-white/[0.03] p-4 transition hover:bg-white/[0.06]"
+                  href={`/trade/${stock.symbol}`}
+                  key={`${stock.symbol}-mover`}
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-lg font-black">{stock.symbol}</p>
+                    <p
+                      className={`text-sm font-black ${
+                        stock.changePercent >= 0
+                          ? "text-emerald-300"
+                          : "text-red-300"
+                      }`}
                     >
-                      {symbol}
-                      <span className="text-zinc-500">View</span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ))}
+                      {formatPercent(stock.changePercent)}
+                    </p>
+                  </div>
+                  <p className="mt-1 text-xs font-bold text-zinc-500">
+                    {stock.name}
+                  </p>
+                  <svg
+                    className="mt-4 h-[58px] w-full"
+                    preserveAspectRatio="none"
+                    viewBox="0 0 210 58"
+                  >
+                    <path
+                      d={path}
+                      fill="none"
+                      stroke={tone}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="3"
+                    />
+                  </svg>
+                  <p className="mt-3 text-sm font-bold text-zinc-300">
+                    {formatCurrency(stock.price)}
+                  </p>
+                </Link>
+              );
+            })}
           </div>
         </section>
 
         <section className="py-8">
           <h2 className="text-2xl font-bold">Market news</h2>
-          <div className="mt-5 divide-y divide-white/10">
+          <div className="mt-5 space-y-1">
             {news.length ? (
               news.slice(0, 6).map((item) => (
                 <a
-                  className="block py-5 transition hover:bg-white/[0.03]"
+                  className="block px-1 py-5 transition hover:bg-white/[0.04]"
                   href={item.url}
                   key={item.id}
                   rel="noreferrer"
                   target="_blank"
                 >
-                  <div className="flex flex-col justify-between gap-3 sm:flex-row">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-xs font-black uppercase tracking-[0.14em] text-emerald-300">
+                      {item.source}
+                    </p>
+                    <p className="text-xs font-bold text-zinc-500">
+                      {formatDateTime(item.datetime)}
+                    </p>
+                  </div>
+                  <div className="mt-2">
                     <p className="max-w-2xl text-lg font-bold">
                       {item.headline}
-                    </p>
-                    <p className="text-sm font-bold text-emerald-300">
-                      {item.source}
                     </p>
                   </div>
                   <p className="mt-2 max-w-3xl text-sm font-semibold leading-6 text-zinc-500">
@@ -307,11 +402,15 @@ export default function TradeDiscovery({
           <div className="mt-4 space-y-3 text-sm font-bold">
             <Row
               label="Cash"
-              value={formatCurrency(Number(initialAccount.portfolio?.cash_balance ?? 0))}
+              value={formatCurrency(cashBalance)}
             />
             <Row
               label="Portfolio"
-              value={formatCurrency(Number(initialAccount.portfolio?.total_value ?? 0))}
+              value={formatCurrency(portfolioBalance)}
+            />
+            <Row
+              label="Total account"
+              value={formatCurrency(accountBalance)}
             />
             <Row
               label="Holdings"

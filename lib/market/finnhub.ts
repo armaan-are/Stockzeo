@@ -1,4 +1,12 @@
+import { readMarketCache } from "@/lib/market/cache";
+
 const FINNHUB_BASE_URL = "https://finnhub.io/api/v1";
+const FINNHUB_TIMEOUT_MS = 4500;
+const QUOTE_TTL_MS = 15 * 1000;
+const SEARCH_TTL_MS = 10 * 60 * 1000;
+const PROFILE_TTL_MS = 24 * 60 * 60 * 1000;
+const CANDLES_TTL_MS = 15 * 60 * 1000;
+const NEWS_TTL_MS = 5 * 60 * 1000;
 
 export type MarketQuote = {
   change: number;
@@ -98,10 +106,26 @@ async function finnhubRequest<T>(
     url.searchParams.set(key, String(value));
   });
 
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    next: { revalidate: 30 },
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FINNHUB_TIMEOUT_MS);
+
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error(`Finnhub ${pathname} request timed out.`);
+    }
+
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.ok) {
     throw new Error(
@@ -119,7 +143,12 @@ export async function searchStocks(query: string) {
     return [];
   }
 
-  const data = await finnhubRequest<FinnhubSearchResponse>("/search", { q });
+  const data = await readMarketCache({
+    key: `finnhub:search:${q.toLowerCase()}`,
+    load: () => finnhubRequest<FinnhubSearchResponse>("/search", { q }),
+    staleMs: SEARCH_TTL_MS * 3,
+    ttlMs: SEARCH_TTL_MS,
+  });
 
   return (data.result ?? [])
     .filter((item) => item.symbol && item.description)
@@ -128,8 +157,14 @@ export async function searchStocks(query: string) {
 
 export async function getStockQuote(symbol: string): Promise<MarketQuote> {
   const ticker = getTicker(symbol);
-  const data = await finnhubRequest<Record<string, number>>("/quote", {
-    symbol: ticker,
+  const data = await readMarketCache({
+    key: `finnhub:quote:${ticker}`,
+    load: () =>
+      finnhubRequest<Record<string, number>>("/quote", {
+        symbol: ticker,
+      }),
+    staleMs: 2 * 60 * 1000,
+    ttlMs: QUOTE_TTL_MS,
   });
   const currentPrice = Number(data.c ?? 0);
 
@@ -151,19 +186,35 @@ export async function getStockQuote(symbol: string): Promise<MarketQuote> {
 }
 
 export async function getCompanyProfile(symbol: string) {
-  return finnhubRequest<CompanyProfile>("/stock/profile2", {
-    symbol: getTicker(symbol),
+  const ticker = getTicker(symbol);
+
+  return readMarketCache({
+    key: `finnhub:profile:${ticker}`,
+    load: () =>
+      finnhubRequest<CompanyProfile>("/stock/profile2", {
+        symbol: ticker,
+      }),
+    staleMs: PROFILE_TTL_MS * 7,
+    ttlMs: PROFILE_TTL_MS,
   });
 }
 
 export async function getCandles(symbol: string, days = 90) {
+  const ticker = getTicker(symbol);
   const to = Math.floor(Date.now() / 1000);
   const from = to - days * 24 * 60 * 60;
-  const data = await finnhubRequest<FinnhubCandleResponse>("/stock/candle", {
-    from,
-    resolution: "D",
-    symbol: getTicker(symbol),
-    to,
+  const cacheBucket = Math.floor(to / (15 * 60));
+  const data = await readMarketCache({
+    key: `finnhub:candles:${ticker}:${days}:${cacheBucket}`,
+    load: () =>
+      finnhubRequest<FinnhubCandleResponse>("/stock/candle", {
+        from,
+        resolution: "D",
+        symbol: ticker,
+        to,
+      }),
+    staleMs: 24 * 60 * 60 * 1000,
+    ttlMs: CANDLES_TTL_MS,
   });
 
   if (data.s !== "ok" || !data.c?.length || !data.t?.length) {
@@ -181,15 +232,30 @@ export async function getCandles(symbol: string, days = 90) {
 }
 
 export async function getCompanyNews(symbol: string) {
-  return finnhubRequest<MarketNewsItem[]>("/company-news", {
-    from: getDateDaysAgo(14),
-    symbol: getTicker(symbol),
-    to: new Date().toISOString().slice(0, 10),
+  const ticker = getTicker(symbol);
+  const to = new Date().toISOString().slice(0, 10);
+
+  return readMarketCache({
+    key: `finnhub:company-news:${ticker}:${to}`,
+    load: () =>
+      finnhubRequest<MarketNewsItem[]>("/company-news", {
+        from: getDateDaysAgo(14),
+        symbol: ticker,
+        to,
+      }),
+    staleMs: 60 * 60 * 1000,
+    ttlMs: NEWS_TTL_MS,
   }).then((items) => items.slice(0, 6));
 }
 
 export async function getMarketNews(category = "general") {
-  return finnhubRequest<MarketNewsItem[]>("/news", {
-    category,
+  return readMarketCache({
+    key: `finnhub:market-news:${category}`,
+    load: () =>
+      finnhubRequest<MarketNewsItem[]>("/news", {
+        category,
+      }),
+    staleMs: 60 * 60 * 1000,
+    ttlMs: NEWS_TTL_MS,
   }).then((items) => items.slice(0, 8));
 }

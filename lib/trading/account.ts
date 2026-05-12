@@ -77,9 +77,20 @@ export async function getAccountSnapshot(
     throw new Error(tradesResult.error.message);
   }
 
+  const holdings = (holdingsResult.data ?? []) as AccountHolding[];
+  const portfolio = portfolioResult.data as AccountPortfolio | null;
+  const investedValue = toMoney(
+    holdings.reduce(
+      (total, holding) =>
+        total +
+        Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0),
+      0
+    )
+  );
+
   return {
-    holdings: (holdingsResult.data ?? []) as AccountHolding[],
-    portfolio: portfolioResult.data as AccountPortfolio | null,
+    holdings,
+    portfolio: portfolio ? { ...portfolio, total_value: investedValue } : null,
     trades: (tradesResult.data ?? []) as AccountTrade[],
   };
 }

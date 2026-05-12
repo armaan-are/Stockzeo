@@ -52,15 +52,13 @@ export async function POST(request: Request) {
     const snapshot = await getAccountSnapshot(supabase, user.id);
     const portfolio = snapshot.portfolio;
     const currentCash = Number(portfolio?.cash_balance ?? 0);
-    const currentTotal = Number(portfolio?.total_value ?? currentCash);
+    const currentPortfolioValue = Number(portfolio?.total_value ?? 0);
     const cashBalance = toMoney(currentCash + amount);
-    const totalValue = toMoney(currentTotal + amount);
 
     const { error } = await supabase
       .from("portfolios")
       .update({
         cash_balance: cashBalance,
-        total_value: totalValue,
         updated_at: new Date().toISOString(),
       })
       .eq("user_id", user.id);
@@ -69,7 +67,12 @@ export async function POST(request: Request) {
       throw new Error(error.message);
     }
 
-    await writePortfolioSnapshot(supabase, user.id, cashBalance, totalValue);
+    await writePortfolioSnapshot(
+      supabase,
+      user.id,
+      cashBalance,
+      currentPortfolioValue
+    );
     revalidatePath("/dashboard");
     revalidatePath("/trade");
 

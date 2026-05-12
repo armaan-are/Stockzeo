@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 type AuthActionState = {
@@ -20,17 +21,19 @@ function getAge(formData: FormData) {
 }
 
 async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) {
+  const starterCashBalance = 500;
+
   const { data, error } = await supabase
     .from("portfolios")
     .upsert(
       {
         user_id: userId,
-        cash_balance: 100000,
+        cash_balance: starterCashBalance,
         daily_change_amount: 0,
         daily_change_percent: 0,
         realized_gain_loss: 0,
-        starting_balance: 100000,
-        total_value: 100000,
+        starting_balance: starterCashBalance,
+        total_value: starterCashBalance,
         unrealized_gain_loss: 0,
       },
       {
@@ -46,12 +49,12 @@ async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) 
     return error;
   }
 
-  const snapshotValue = Number(data?.total_value ?? data?.cash_balance ?? 0);
+  const snapshotValue = Number(data?.total_value ?? 0);
   const { error: snapshotError } = await supabase.from("portfolio_history").upsert(
     {
       user_id: userId,
-      cash_balance: Number(data?.cash_balance ?? snapshotValue),
-      total_value: snapshotValue,
+      cash_balance: Number(data?.cash_balance ?? starterCashBalance),
+      total_value: snapshotValue || starterCashBalance,
       recorded_on: new Date().toISOString().slice(0, 10),
     },
     {
@@ -65,7 +68,7 @@ async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) 
 async function ensureUserProfile(
   supabase: SupabaseClient,
   profile: {
-    age: number;
+    age: number | null;
     email: string;
     firstName: string;
     lastName: string;
@@ -88,6 +91,50 @@ async function ensureUserProfile(
   );
 
   return error;
+}
+
+export async function ensureAuthenticatedUserSetup(supabase: SupabaseClient) {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  if (error || !user) {
+    return error ?? new Error("No authenticated user.");
+  }
+
+  const metadata = user.user_metadata ?? {};
+  const fullName =
+    typeof metadata.full_name === "string" ? metadata.full_name.trim() : "";
+  const [fallbackFirstName = "StockZeo", ...fallbackLastNameParts] =
+    fullName.split(" ").filter(Boolean);
+  const firstName =
+    typeof metadata.first_name === "string" && metadata.first_name.trim()
+      ? metadata.first_name.trim()
+      : fallbackFirstName;
+  const lastName =
+    typeof metadata.last_name === "string" && metadata.last_name.trim()
+      ? metadata.last_name.trim()
+      : fallbackLastNameParts.join(" ") || "Trader";
+  const age =
+    typeof metadata.age === "number" && Number.isInteger(metadata.age)
+      ? metadata.age
+      : null;
+
+  const profileError = await ensureUserProfile(supabase, {
+    age,
+    email: user.email ?? "",
+    firstName,
+    lastName,
+    role: "user",
+    userId: user.id,
+  });
+
+  if (profileError) {
+    return profileError;
+  }
+
+  return ensureStarterPortfolio(supabase, user.id);
 }
 
 export async function login(
@@ -187,6 +234,41 @@ export async function signup(
   }
 
   redirect("/dashboard");
+}
+
+export async function signInWithProvider(formData: FormData) {
+  const provider = getField(formData, "provider");
+
+  if (provider !== "google" && provider !== "apple") {
+    return;
+  }
+
+  if (!hasSupabaseConfig()) {
+    redirect("/?authError=missing-config");
+  }
+
+  const requestHeaders = await headers();
+  const origin =
+    requestHeaders.get("origin") ??
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    "http://localhost:3000";
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: `${origin}/auth/callback`,
+    },
+  });
+
+  if (error || !data.url) {
+    redirect(
+      `/?authError=${encodeURIComponent(
+        error?.message ?? "Could not start OAuth sign in."
+      )}`
+    );
+  }
+
+  redirect(data.url);
 }
 
 export async function logout() {
