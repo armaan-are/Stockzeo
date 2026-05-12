@@ -1,6 +1,7 @@
 import { logout } from "@/app/auth/actions";
 import AddCashButton from "@/components/add-cash-button";
 import AppSidebar from "@/components/app-sidebar";
+import DashboardMoversCard from "@/components/dashboard-movers-card";
 import StockSearchBar from "@/components/stock-search-bar";
 import { getCompanyProfile } from "@/lib/market/finnhub";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
@@ -69,6 +70,11 @@ type AchievementDefinition = {
 type UserAchievement = {
   achievement_id: number | null;
   achieved_at: string | null;
+};
+
+type WatchlistItem = {
+  id: number;
+  symbol: string | null;
 };
 
 function formatCurrency(value: number) {
@@ -348,7 +354,7 @@ export default async function DashboardPage({
     holdingsListResult,
     tradesResult,
     chartTradesResult,
-    watchlistCountResult,
+    watchlistItemsResult,
     achievementsResult,
     userAchievementsResult,
   ] = await Promise.all([
@@ -403,8 +409,10 @@ export default async function DashboardPage({
           .order("created_at", { ascending: true }),
     supabase
       .from("watchlist_items")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id),
+      .select("id,symbol")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(6),
     supabase
       .from("achievements")
       .select("id,name,description,icon,display_order")
@@ -427,6 +435,7 @@ export default async function DashboardPage({
     []) as AchievementDefinition[];
   const userAchievements = (userAchievementsResult.data ??
     []) as UserAchievement[];
+  const watchlistItems = (watchlistItemsResult.data ?? []) as WatchlistItem[];
   const holdingProfileResults = await Promise.allSettled(
     holdings
       .map((holding) => holding.symbol?.toUpperCase())
@@ -449,7 +458,6 @@ export default async function DashboardPage({
       ])
   );
   const cashBalance = Number(portfolio?.cash_balance ?? 0);
-  const startingBalance = Number(portfolio?.starting_balance ?? 1000);
   const holdingsValue = holdings.reduce(
     (total, holding) => total + getHoldingValue(holding),
     0
@@ -458,6 +466,10 @@ export default async function DashboardPage({
   const accountBalance = toDashboardMoney(cashBalance + portfolioBalance);
   const dailyChangeAmount = Number(portfolio?.daily_change_amount ?? 0);
   const dailyChangePercent = Number(portfolio?.daily_change_percent ?? 0);
+  const sortedHoldings = [...holdings].sort(
+    (left, right) => getHoldingValue(right) - getHoldingValue(left)
+  );
+  const biggestHolding = sortedHoldings[0];
   const chartPoints = buildChartPoints({
     currentPortfolioBalance: portfolioBalance,
     historyStartDate,
@@ -465,7 +477,7 @@ export default async function DashboardPage({
     trades: chartTrades,
   });
   const chart = getChartModel(chartPoints);
-  const firstName = profile?.["First Name"]?.trim() || "There";
+  const firstName = profile?.["First Name"]?.trim();
   const greeting = getGreeting();
   const setupErrors = [
     profileResult.error?.message,
@@ -474,7 +486,7 @@ export default async function DashboardPage({
     holdingsListResult.error?.message,
     tradesResult.error?.message,
     chartTradesResult.error?.message,
-    watchlistCountResult.error?.message,
+    watchlistItemsResult.error?.message,
     achievementsResult.error?.message,
     userAchievementsResult.error?.message,
   ].filter(Boolean);
@@ -485,15 +497,16 @@ export default async function DashboardPage({
         <AppSidebar current="dashboard" />
 
         <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
-          <header className="flex items-center justify-between gap-4">
+          <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h1 className="text-5xl font-semibold tracking-tight sm:text-6xl">
+              <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
                 {greeting}
+                {firstName ? `, ${firstName}` : ""}
               </h1>
             </div>
             <form action={logout}>
               <button
-                className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/10"
+                className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 transition hover:bg-white/10"
                 type="submit"
               >
                 Logout
@@ -505,232 +518,229 @@ export default async function DashboardPage({
             <StockSearchBar />
           </div>
 
-          <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(320px,3fr)]">
             <section>
-              <section>
-                <p className="mt-2 text-6xl font-semibold tracking-tight text-[#1D8B6B] sm:text-7xl">
-                  {formatCurrency(portfolioBalance)}
-                </p>
-
-                <div className="mt-5 grid max-w-2xl gap-4 border-y border-white/10 py-4 sm:grid-cols-2">
+              <section className="py-8">
+                <h2 className="text-2xl font-bold">Securities Balance</h2>
+                <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
+                    <p className="mt-2 text-5xl font-semibold tracking-tight text-[#1D8B6B] sm:text-6xl">
+                      {formatCurrency(portfolioBalance)}
+                    </p>
+                  </div>
+                  <div
+                    className={`rounded-full px-4 py-2 text-sm font-bold ${
+                      dailyChangeAmount >= 0
+                        ? "bg-emerald-400/10 text-emerald-300"
+                        : "bg-red-400/10 text-red-300"
+                    }`}
+                  >
+                    {dailyChangeAmount >= 0 ? "+" : ""}
+                    {formatCurrency(dailyChangeAmount)}{" "}
+                    {formatPercent(dailyChangePercent)}
+                  </div>
+                </div>
+
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.14em] text-zinc-500">
                       Cash balance
                     </p>
-                    <p className="mt-1 text-2xl font-black text-[#71717C]">
+                    <p className="mt-2 text-2xl font-black text-[#71717C]">
                       {formatCurrency(cashBalance)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
+                    <p className="text-xs font-black uppercase tracking-[0.14em] text-zinc-500">
                       Total account
                     </p>
-                    <p className="mt-1 text-2xl font-black text-[#71717C]">
+                    <p className="mt-2 text-2xl font-black text-[#71717C]">
                       {formatCurrency(accountBalance)}
                     </p>
                   </div>
                 </div>
-                <div
-                  className={`mt-4 inline-flex rounded-full px-4 py-2 text-sm font-bold ${
-                    dailyChangeAmount >= 0
-                      ? "bg-emerald-400/10 text-emerald-300"
-                      : "bg-red-400/10 text-red-300"
-                  }`}
-                >
-                  {dailyChangeAmount >= 0 ? "+" : ""}
-                  {formatCurrency(dailyChangeAmount)}{" "}
-                  {formatPercent(dailyChangePercent)} today
+              </section>
+
+              <section className="py-8">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-2xl font-bold">My Performance</h2>
+                  </div>
+                  <div className="flex rounded-full bg-black/20 p-1">
+                    {historyRanges.map((range) => (
+                      <a
+                        className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                          selectedRange === range.value
+                            ? "bg-[#579EBF] text-black"
+                            : "text-zinc-400 hover:text-white"
+                        }`}
+                        href={`/dashboard?range=${range.value}`}
+                        key={range.value}
+                      >
+                        {range.label}
+                      </a>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="mt-8 max-w-5xl">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-xl font-bold">Portfolio over time</h2>
-                      <p className="mt-1 text-xs font-semibold text-zinc-500">
-                        Trade events and daily portfolio snapshots
-                      </p>
-                    </div>
-                    <div className="flex rounded-full bg-black/20 p-1">
-                      {historyRanges.map((range) => (
-                        <a
-                          className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
-                            selectedRange === range.value
-                              ? "bg-emerald-300 text-black"
-                              : "text-zinc-400 hover:text-white"
-                          }`}
-                          href={`/dashboard?range=${range.value}`}
-                          key={range.value}
-                        >
-                          {range.label}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-5 h-72 overflow-hidden">
-                    <svg
-                      aria-label="Portfolio balance chart"
-                      className="h-full w-full"
-                      preserveAspectRatio="none"
-                      role="img"
-                      viewBox="0 0 720 240"
-                    >
-                      <defs>
-                        <linearGradient
-                          id="portfolioChartFill"
-                          x1="0"
-                          x2="0"
-                          y1="0"
-                          y2="1"
-                        >
-                          <stop
-                            offset="0%"
-                            stopColor="#579EBF"
-                            stopOpacity="0.28"
-                          />
-                          <stop
-                            offset="100%"
-                            stopColor="#579EBF"
-                            stopOpacity="0"
-                          />
-                        </linearGradient>
-                      </defs>
-                      {chart.yTicks.map((tick) => (
-                        <line
-                          key={tick.label}
-                          stroke="rgba(255,255,255,0.08)"
-                          strokeWidth="1"
-                          x1="72"
-                          x2="702"
-                          y1={tick.y}
-                          y2={tick.y}
+                <div className="mt-5 h-56 overflow-hidden">
+                  <svg
+                    aria-label="Portfolio balance chart"
+                    className="h-full w-full"
+                    preserveAspectRatio="none"
+                    role="img"
+                    viewBox="0 0 720 240"
+                  >
+                    <defs>
+                      <linearGradient
+                        id="portfolioChartFill"
+                        x1="0"
+                        x2="0"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stopColor="#579EBF"
+                          stopOpacity="0.28"
                         />
-                      ))}
+                        <stop
+                          offset="100%"
+                          stopColor="#579EBF"
+                          stopOpacity="0"
+                        />
+                      </linearGradient>
+                    </defs>
+                    {chart.yTicks.map((tick) => (
                       <line
-                        stroke="rgba(255,255,255,0.18)"
-                        strokeWidth="1"
-                        x1="72"
-                        x2="72"
-                        y1="20"
-                        y2="204"
-                      />
-                      <line
-                        stroke="rgba(255,255,255,0.18)"
+                        key={tick.label}
+                        stroke="rgba(255,255,255,0.08)"
                         strokeWidth="1"
                         x1="72"
                         x2="702"
-                        y1="204"
-                        y2="204"
+                        y1={tick.y}
+                        y2={tick.y}
                       />
-                      {chart.yTicks.map((tick) => (
-                        <text
-                          fill="rgba(255,255,255,0.55)"
-                          fontSize="11"
-                          fontWeight="700"
-                          key={tick.label}
-                          textAnchor="end"
-                          x="62"
-                          y={tick.y + 4}
-                        >
-                          {tick.label}
-                        </text>
-                      ))}
-                      {chart.xTicks.map((tick) => (
-                        <text
-                          fill="rgba(255,255,255,0.5)"
-                          fontSize="11"
-                          fontWeight="700"
-                          key={`${tick.label}-${tick.x}`}
-                          textAnchor="middle"
-                          x={tick.x}
-                          y="228"
-                        >
-                          {tick.label}
-                        </text>
-                      ))}
-                      {chart.fillPath ? (
-                        <path d={chart.fillPath} fill="url(#portfolioChartFill)" />
-                      ) : null}
-                      {chart.linePath ? (
-                        <path
-                          d={chart.linePath}
-                          fill="none"
-                          stroke="#579EBF"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth="4"
-                        />
-                      ) : null}
-                      {chart.points.map((point) => (
-                        <circle
-                          cx={point.x}
-                          cy={point.y}
-                          fill="#0B1426"
-                          key={`${point.x}-${point.y}`}
-                          r="4"
-                          stroke="#579EBF"
-                          strokeWidth="2"
-                        />
-                      ))}
-                    </svg>
-                  </div>
+                    ))}
+                    <line
+                      stroke="rgba(255,255,255,0.12)"
+                      strokeWidth="1"
+                      x1="72"
+                      x2="702"
+                      y1="204"
+                      y2="204"
+                    />
+                    {chart.yTicks.map((tick) => (
+                      <text
+                        fill="rgba(255,255,255,0.48)"
+                        fontSize="11"
+                        fontWeight="700"
+                        key={tick.label}
+                        textAnchor="end"
+                        x="62"
+                        y={tick.y + 4}
+                      >
+                        {tick.label}
+                      </text>
+                    ))}
+                    {chart.xTicks.map((tick) => (
+                      <text
+                        fill="rgba(255,255,255,0.42)"
+                        fontSize="11"
+                        fontWeight="700"
+                        key={`${tick.label}-${tick.x}`}
+                        textAnchor="middle"
+                        x={tick.x}
+                        y="228"
+                      >
+                        {tick.label}
+                      </text>
+                    ))}
+                    {chart.fillPath ? (
+                      <path d={chart.fillPath} fill="url(#portfolioChartFill)" />
+                    ) : null}
+                    {chart.linePath ? (
+                      <path
+                        d={chart.linePath}
+                        fill="none"
+                        stroke="#579EBF"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="4"
+                      />
+                    ) : null}
+                    {chart.points.map((point) => (
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        fill="#0B1426"
+                        key={`${point.x}-${point.y}`}
+                        r="4"
+                        stroke="#579EBF"
+                        strokeWidth="2"
+                      />
+                    ))}
+                  </svg>
                 </div>
               </section>
 
-              <section className="mt-8 grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
-                <AddCashButton />
-                <Link
-                  className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
-                  href="/trade"
-                >
-                  <span className="text-2xl font-black text-sky-300">
-                    &lt;&gt;
-                  </span>
-                  <span className="block text-xl font-black leading-none text-white">
-                    Trade
-                  </span>
-                </Link>
-                {[
-                  { color: "text-emerald-300", icon: "$", label: "Withdraw" },
-                  { color: "text-red-300", icon: "H", label: "History" },
-                ].map((action) => (
-                  <button
+              <section className="py-8">
+                <h2 className="text-2xl font-bold">Quick Actions</h2>
+                <div className="mt-5 grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
+                  <AddCashButton />
+                  <Link
                     className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
-                    key={action.label}
-                    type="button"
+                    href="/trade"
                   >
-                    <span className={`text-2xl font-black ${action.color}`}>
-                      {action.icon}
+                    <span className="text-2xl font-black text-sky-300">
+                      &lt;&gt;
                     </span>
                     <span className="block text-xl font-black leading-none text-white">
-                      {action.label}
+                      Trade
                     </span>
-                  </button>
-                ))}
+                  </Link>
+                  {[
+                    { color: "text-emerald-300", icon: "$", label: "Withdraw" },
+                    { color: "text-red-300", icon: "H", label: "History" },
+                  ].map((action) => (
+                    <button
+                      className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
+                      key={action.label}
+                      type="button"
+                    >
+                      <span className={`text-2xl font-black ${action.color}`}>
+                        {action.icon}
+                      </span>
+                      <span className="block text-xl font-black leading-none text-white">
+                        {action.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </section>
 
-              <section className="mt-8 grid gap-6 lg:grid-cols-2">
+              <section className="grid gap-6 py-8 lg:grid-cols-2">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-[25px] font-bold">My Holdings</h2>
-                    <p className="text-xs font-semibold text-emerald-300">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="text-xl font-bold">Holdings preview</h2>
+                    <p className="text-xs font-semibold text-[#579EBF]">
                       {holdings.length} total
                     </p>
                   </div>
-                  <div className="mt-4 divide-y divide-white/10">
-                    {holdings.length ? (
-                      holdings.map((holding) => {
+                  <div className="mt-4 space-y-3">
+                    {sortedHoldings.length ? (
+                      sortedHoldings.slice(0, 4).map((holding) => {
                         const symbol = holding.symbol?.toUpperCase() || "";
                         const logoUrl = holdingLogos.get(symbol);
 
                         return (
                           <Link
-                            className="flex items-center justify-between gap-4 py-4 transition hover:bg-white/[0.03]"
+                            className="flex items-center justify-between gap-4 py-3 transition hover:bg-white/[0.03]"
                             href={symbol ? `/trade/${symbol}` : "/trade"}
                             key={holding.id}
                           >
                             <div className="flex min-w-0 items-center gap-3">
-                              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-white">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-white">
                                 {logoUrl ? (
                                   // eslint-disable-next-line @next/next/no-img-element
                                   <img
@@ -745,9 +755,7 @@ export default async function DashboardPage({
                                 )}
                               </div>
                               <div className="min-w-0">
-                                <p className="font-semibold">
-                                  {symbol || "Unknown"}
-                                </p>
+                                <p className="font-semibold">{symbol || "Unknown"}</p>
                                 <p className="truncate text-xs text-zinc-500">
                                   {holding.company_name || "No company name"}
                                 </p>
@@ -773,33 +781,35 @@ export default async function DashboardPage({
                         );
                       })
                     ) : (
-                      <div className="py-6 text-sm text-zinc-500">
-                        No holdings in the database yet.
-                      </div>
+                      <p className="py-4 text-sm text-zinc-500">
+                        Bought stocks will appear here.
+                      </p>
                     )}
                   </div>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-[25px] font-bold">Recent Activity</h2>
-                    <p className="text-xs font-semibold text-emerald-300">
-                      Export CSV
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="text-xl font-bold">Recent activity</h2>
+                    <p className="text-xs font-semibold text-[#579EBF]">
+                      Latest trades
                     </p>
                   </div>
-                  <div className="mt-4 divide-y divide-white/10">
+                  <div className="mt-4 space-y-3">
                     {trades.length ? (
                       trades.map((trade) => (
-                        <article className="py-4" key={trade.id}>
+                        <article
+                          className="py-3"
+                          key={trade.id}
+                        >
                           <div className="flex items-start justify-between gap-4">
                             <div>
                               <p className="font-semibold">
                                 {trade.side === "sell" ? "Sold" : "Bought"}{" "}
-                                {Number(trade.quantity ?? 0)} shares of{" "}
-                                {trade.symbol}
+                                {Number(trade.quantity ?? 0)} {trade.symbol}
                               </p>
-                              <p className="text-xs text-zinc-500">
-                                Executed at {formatCurrency(Number(trade.price ?? 0))}
+                              <p className="mt-1 text-xs text-zinc-500">
+                                At {formatCurrency(Number(trade.price ?? 0))}
                               </p>
                             </div>
                             <div className="text-right">
@@ -813,7 +823,7 @@ export default async function DashboardPage({
                                 {trade.side === "sell" ? "+" : "-"}
                                 {formatCurrency(Number(trade.total_amount ?? 0))}
                               </p>
-                              <p className="text-xs text-zinc-500">
+                              <p className="mt-1 text-xs text-zinc-500">
                                 {trade.created_at
                                   ? new Date(trade.created_at).toLocaleDateString()
                                   : "No date"}
@@ -823,9 +833,9 @@ export default async function DashboardPage({
                         </article>
                       ))
                     ) : (
-                      <div className="py-6 text-sm text-zinc-500">
-                        No trades in the database yet.
-                      </div>
+                      <p className="py-4 text-sm text-zinc-500">
+                        Trades will appear after your first order.
+                      </p>
                     )}
                   </div>
                 </div>
@@ -834,37 +844,94 @@ export default async function DashboardPage({
 
             <aside className="space-y-6">
               <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+                <h2 className="text-lg font-semibold">Biggest holding</h2>
+                {biggestHolding ? (
+                  <Link
+                    className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-white/[0.04] p-4 transition hover:bg-white/[0.08]"
+                    href={
+                      biggestHolding.symbol
+                        ? `/trade/${biggestHolding.symbol}`
+                        : "/trade"
+                    }
+                  >
+                    <span>
+                      <span className="block text-lg font-black">
+                        {biggestHolding.symbol || "Unknown"}
+                      </span>
+                      <span className="text-xs font-semibold text-zinc-500">
+                        {biggestHolding.company_name || "No company name"}
+                      </span>
+                    </span>
+                    <span className="text-right text-sm font-black">
+                      {formatCurrency(getHoldingValue(biggestHolding))}
+                    </span>
+                  </Link>
+                ) : (
+                  <p className="mt-4 rounded-xl bg-white/[0.04] p-4 text-sm text-zinc-500">
+                    No holdings yet.
+                  </p>
+                )}
+              </section>
+
+              <DashboardMoversCard />
+
+              <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+                <h2 className="text-lg font-semibold">Watchlist</h2>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {watchlistItems.length ? (
+                    watchlistItems.map((item) => (
+                      <Link
+                        className="rounded-full bg-white/[0.06] px-3 py-2 text-sm font-black transition hover:bg-white/[0.1]"
+                        href={item.symbol ? `/trade/${item.symbol}` : "/trade"}
+                        key={item.id}
+                      >
+                        {item.symbol || "Unknown"}
+                      </Link>
+                    ))
+                  ) : (
+                    <p className="text-sm font-semibold text-zinc-500">
+                      Saved symbols will appear here.
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
                 <h2 className="text-lg font-semibold">Achievements</h2>
-                <div className="mt-5 grid grid-cols-2 gap-3">
+                <div className="mt-4 space-y-3">
                   {achievements.length ? (
-                    achievements.map((achievement) => {
+                    achievements.slice(0, 3).map((achievement) => {
                       const unlockedAt = unlockedAchievements.get(
                         achievement.id
                       );
 
                       return (
                         <article
-                          className={`rounded-xl p-4 text-center ${
-                            unlockedAt
-                              ? "bg-white/[0.08]"
-                              : "bg-white/[0.03] opacity-60"
+                          className={`rounded-xl bg-white/[0.04] p-3 ${
+                            unlockedAt ? "" : "opacity-60"
                           }`}
                           key={achievement.id}
                         >
-                          <p className="text-2xl">{achievement.icon || "*"}</p>
-                          <p className="mt-3 text-sm font-semibold">
-                            {achievement.name || "Achievement"}
-                          </p>
-                          <p className="mt-1 text-xs text-zinc-500">
-                            {unlockedAt
-                              ? new Date(unlockedAt).toLocaleDateString()
-                              : achievement.description || "Locked"}
-                          </p>
+                          <div className="flex items-center gap-3">
+                            <span className="text-xl">
+                              {achievement.icon || "*"}
+                            </span>
+                            <span>
+                              <span className="block text-sm font-semibold">
+                                {achievement.name || "Achievement"}
+                              </span>
+                              <span className="text-xs text-zinc-500">
+                                {unlockedAt
+                                  ? new Date(unlockedAt).toLocaleDateString()
+                                  : achievement.description || "Locked"}
+                              </span>
+                            </span>
+                          </div>
                         </article>
                       );
                     })
                   ) : (
-                    <p className="col-span-2 text-sm text-zinc-500">
+                    <p className="text-sm text-zinc-500">
                       No achievements unlocked yet.
                     </p>
                   )}

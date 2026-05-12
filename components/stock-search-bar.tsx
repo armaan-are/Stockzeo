@@ -58,7 +58,7 @@ export default function StockSearchBar({
         value={query}
       />
       {results.length ? (
-        <div className="absolute left-0 right-0 top-full z-20 border border-white/10 bg-[#0B1426] shadow-2xl">
+        <div className="absolute left-0 right-0 top-full z-20 bg-[#0B1426] shadow-2xl">
           {results.slice(0, 7).map((result) => (
             <Link
               className="flex items-center justify-between px-4 py-3 transition hover:bg-white/[0.06]"
