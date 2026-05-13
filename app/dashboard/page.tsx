@@ -795,6 +795,7 @@ export default async function DashboardPage({
                                   currentPrice={Number(holding.current_price ?? 0)}
                                   maxShares={Number(holding.quantity ?? 0)}
                                   symbol={symbol}
+                                  variant="muted"
                                 />
                               ) : null}
                               <div>

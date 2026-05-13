@@ -15,11 +15,13 @@ export default function CashOutButton({
   maxShares,
   onComplete,
   symbol,
+  variant = "default",
 }: {
   currentPrice: number;
   maxShares: number;
   onComplete?: () => void;
   symbol: string;
+  variant?: "default" | "muted";
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<"dollars" | "shares">("dollars");
@@ -64,7 +66,11 @@ export default function CashOutButton({
   return (
     <>
       <button
-        className="rounded-full bg-emerald-300 px-3 py-2 text-xs font-black text-black transition hover:bg-emerald-200"
+        className={`rounded-full px-3 py-2 text-xs font-black transition ${
+          variant === "muted"
+            ? "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] hover:text-white"
+            : "bg-emerald-300 text-black hover:bg-emerald-200"
+        }`}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();

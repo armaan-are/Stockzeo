@@ -199,17 +199,22 @@ export async function getCompanyProfile(symbol: string) {
   });
 }
 
-export async function getCandles(symbol: string, days = 90) {
+export async function getCandles(
+  symbol: string,
+  days = 90,
+  options: { to?: number } = {}
+) {
   const ticker = getTicker(symbol);
-  const to = Math.floor(Date.now() / 1000);
+  const to = options.to ?? Math.floor(Date.now() / 1000);
   const from = to - days * 24 * 60 * 60;
+  const resolution = days <= 1 ? "15" : days <= 7 ? "60" : "D";
   const cacheBucket = Math.floor(to / (15 * 60));
   const data = await readMarketCache({
-    key: `finnhub:candles:${ticker}:${days}:${cacheBucket}`,
+    key: `finnhub:candles:${ticker}:${days}:${resolution}:${cacheBucket}`,
     load: () =>
       finnhubRequest<FinnhubCandleResponse>("/stock/candle", {
         from,
-        resolution: "D",
+        resolution,
         symbol: ticker,
         to,
       }),
