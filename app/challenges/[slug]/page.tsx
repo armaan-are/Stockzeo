@@ -1,0 +1,121 @@
+import { logout } from "@/app/auth/actions";
+import ChallengeDetail from "@/app/challenges/[slug]/challenge-detail";
+import AppSidebar from "@/components/app-sidebar";
+import {
+  getChallengeBySlug,
+  getChallengeSnapshot,
+} from "@/lib/challenges/account";
+import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+export const dynamic = "force-dynamic";
+
+function cleanSlug(slug: string) {
+  return slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+}
+
+export default async function ChallengeDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  if (!hasSupabaseConfig()) {
+    redirect("/login");
+  }
+
+  const { slug } = await params;
+  const selectedSlug = cleanSlug(slug);
+
+  if (!selectedSlug) {
+    notFound();
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const challengeResult = await getChallengeBySlug(supabase, selectedSlug).then(
+    (data) => ({ data, error: "" }),
+    (error: Error) => ({ data: null, error: error.message })
+  );
+  const challenge = challengeResult.data;
+
+  if (!challenge && !challengeResult.error) {
+    notFound();
+  }
+
+  const snapshotResult = challenge
+    ? await getChallengeSnapshot({
+        challenge,
+        supabase,
+        userId: user.id,
+      }).then(
+        (data) => ({ data, error: "" }),
+        (error: Error) => ({ data: null, error: error.message })
+      )
+    : { data: null, error: "" };
+  const snapshot = snapshotResult.data;
+  const setupError = challengeResult.error || snapshotResult.error;
+
+  return (
+    <main className="min-h-screen bg-[#0B1426] text-white font-bold">
+      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+        <AppSidebar current="challenges" />
+
+        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+          <header className="flex items-center justify-between gap-4">
+            <div>
+              <nav
+                aria-label="Breadcrumb"
+                className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-zinc-500"
+              >
+                <Link className="hover:text-emerald-300" href="/dashboard">
+                  Dashboard
+                </Link>
+                <span>/</span>
+                <Link className="hover:text-emerald-300" href="/challenges">
+                  Challenges
+                </Link>
+              </nav>
+              <h1 className="mt-2 text-5xl font-semibold tracking-tight sm:text-6xl">
+                Challenge
+              </h1>
+            </div>
+            <form action={logout}>
+              <button
+                className="rounded-full border border-white/15 px-4 py-2 text-sm font-bold text-zinc-200 hover:bg-white/10"
+                type="submit"
+              >
+                Logout
+              </button>
+            </form>
+          </header>
+
+          {setupError || !snapshot ? (
+            <section className="mt-10 max-w-3xl border-y border-yellow-400/20 py-6">
+              <p className="text-lg font-black text-yellow-100">
+                Challenge workspace is not ready yet.
+              </p>
+              <p className="mt-3 text-sm font-semibold leading-6 text-yellow-100/80">
+                Run the SQL in docs/challenges-sql.md, then refresh this page.
+              </p>
+              {setupError ? (
+                <p className="mt-4 text-xs font-bold text-yellow-100/70">
+                  {setupError}
+                </p>
+              ) : null}
+            </section>
+          ) : (
+            <ChallengeDetail initialSnapshot={snapshot} slug={selectedSlug} />
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

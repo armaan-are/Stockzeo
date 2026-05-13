@@ -10,6 +10,7 @@ import Link from "next/link";
 type SidebarSection =
   | "challenges"
   | "dashboard"
+  | "friends"
   | "portfolio"
   | "settings"
   | "trade";
@@ -41,9 +42,15 @@ const sidebarItems: SidebarItem[] = [
     section: "challenges",
   },
   {
-    href: "/portfolio",
+    href: "/friends",
+    icon: challengesIcon,
+    label: "Friends",
+    section: "friends",
+  },
+  {
+    href: "/account",
     icon: portfolioIcon,
-    label: "Portfolio",
+    label: "Account",
     section: "portfolio",
   },
   {

@@ -124,8 +124,10 @@ const railScrollbarClass =
   "overflow-x-auto pb-4 [scrollbar-color:rgba(148,163,184,0.42)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/40 [&::-webkit-scrollbar-thumb]:border [&::-webkit-scrollbar-thumb]:border-transparent hover:[&::-webkit-scrollbar-thumb]:bg-slate-300/55";
 
 export default function TradeDiscovery({
+  challengeSlug,
   initialAccount,
 }: {
+  challengeSlug?: string;
   initialAccount: AccountSnapshot;
 }) {
   const cashBalance = Number(initialAccount.portfolio?.cash_balance ?? 0);
@@ -181,12 +183,16 @@ export default function TradeDiscovery({
         sector: "",
         symbol,
       }))) as TrendingStock[];
+  const tradeHref = (symbol: string) =>
+    challengeSlug
+      ? `/trade/${symbol}?challenge=${encodeURIComponent(challengeSlug)}`
+      : `/trade/${symbol}`;
 
   return (
     <div className="mt-6 grid gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
       <section>
         <div className="pb-8">
-          <StockSearchBar />
+          <StockSearchBar getHref={tradeHref} />
         </div>
 
         <section className="py-8">
@@ -196,7 +202,7 @@ export default function TradeDiscovery({
               trending.map((stock) => (
                 <Link
                   className="flex h-[186px] min-w-[198px] flex-col justify-between rounded-[10px] p-5 transition"
-                  href={`/trade/${stock.symbol}`}
+                  href={tradeHref(stock.symbol)}
                   key={stock.symbol}
                   style={{ background: getMutedGradient(stock.symbol) }}
                 >
@@ -258,7 +264,7 @@ export default function TradeDiscovery({
               return (
                 <Link
                   className="min-w-[254px] bg-white/[0.03] p-4 transition hover:bg-white/[0.06]"
-                  href={`/trade/${stock.symbol}`}
+                  href={tradeHref(stock.symbol)}
                   key={`${stock.symbol}-mover`}
                 >
                   <div className="flex items-center justify-between">
@@ -311,7 +317,7 @@ export default function TradeDiscovery({
               spotlight.map((stock) => (
                 <Link
                   className="min-w-[240px] rounded-[12px] border border-white/10 bg-white/[0.04] p-4 transition hover:bg-white/[0.07]"
-                  href={`/trade/${stock.symbol}`}
+                  href={tradeHref(stock.symbol)}
                   key={`${stock.symbol}-spotlight`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -428,7 +434,7 @@ export default function TradeDiscovery({
               initialAccount.holdings.slice(0, 5).map((holding) => (
                 <Link
                   className="flex items-center justify-between rounded-xl bg-white/[0.04] p-3 transition hover:bg-white/[0.08]"
-                  href={`/trade/${holding.symbol}`}
+                  href={holding.symbol ? tradeHref(holding.symbol) : "/trade"}
                   key={holding.id}
                 >
                   <span>

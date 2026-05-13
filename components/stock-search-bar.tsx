@@ -12,10 +12,12 @@ type SearchResult = {
 
 export default function StockSearchBar({
   className = "",
+  getHref = (symbol) => `/trade/${symbol}`,
   inputClassName = "",
   placeholder = "Search stocks by ticker or company",
 }: {
   className?: string;
+  getHref?: (symbol: string) => string;
   inputClassName?: string;
   placeholder?: string;
 }) {
@@ -62,7 +64,7 @@ export default function StockSearchBar({
           {results.slice(0, 7).map((result) => (
             <Link
               className="flex items-center justify-between px-4 py-3 transition hover:bg-white/[0.06]"
-              href={`/trade/${result.symbol}`}
+              href={getHref(result.symbol)}
               key={`${result.symbol}-${result.description}`}
             >
               <span>

@@ -1,10 +1,12 @@
 import { logout } from "@/app/auth/actions";
 import AddCashButton from "@/components/add-cash-button";
 import AppSidebar from "@/components/app-sidebar";
+import CashOutButton from "@/components/cash-out-button";
 import DashboardMoversCard from "@/components/dashboard-movers-card";
 import StockSearchBar from "@/components/stock-search-bar";
 import { getCompanyProfile } from "@/lib/market/finnhub";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -425,10 +427,10 @@ export default async function DashboardPage({
   ]);
 
   const profile = profileResult.data as UserProfile | null;
-  const portfolio = portfolioResult.data as Portfolio | null;
+  let portfolio = portfolioResult.data as Portfolio | null;
   const portfolioHistory = (portfolioHistoryResult.data ??
     []) as PortfolioHistoryPoint[];
-  const holdings = (holdingsListResult.data ?? []) as Holding[];
+  let holdings = (holdingsListResult.data ?? []) as Holding[];
   const trades = (tradesResult.data ?? []) as Trade[];
   const chartTrades = (chartTradesResult.data ?? []) as Trade[];
   const achievements = (achievementsResult.data ??
@@ -436,6 +438,30 @@ export default async function DashboardPage({
   const userAchievements = (userAchievementsResult.data ??
     []) as UserAchievement[];
   const watchlistItems = (watchlistItemsResult.data ?? []) as WatchlistItem[];
+  const hasSetupErrors = [
+    profileResult.error,
+    portfolioResult.error,
+    portfolioHistoryResult.error,
+    holdingsListResult.error,
+    tradesResult.error,
+    chartTradesResult.error,
+    watchlistItemsResult.error,
+    achievementsResult.error,
+    userAchievementsResult.error,
+  ].some(Boolean);
+
+  if (!hasSetupErrors) {
+    const refreshedSnapshot = await refreshPortfolioMarketSnapshot({
+      holdings,
+      portfolio,
+      supabase,
+      userId: user.id,
+    });
+
+    holdings = refreshedSnapshot.holdings;
+    portfolio = refreshedSnapshot.portfolio;
+  }
+
   const holdingProfileResults = await Promise.allSettled(
     holdings
       .map((holding) => holding.symbol?.toUpperCase())
@@ -734,12 +760,14 @@ export default async function DashboardPage({
                         const logoUrl = holdingLogos.get(symbol);
 
                         return (
-                          <Link
+                          <div
                             className="flex items-center justify-between gap-4 py-3 transition hover:bg-white/[0.03]"
-                            href={symbol ? `/trade/${symbol}` : "/trade"}
                             key={holding.id}
                           >
-                            <div className="flex min-w-0 items-center gap-3">
+                            <Link
+                              className="flex min-w-0 items-center gap-3"
+                              href={symbol ? `/trade/${symbol}` : "/trade"}
+                            >
                               <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-white">
                                 {logoUrl ? (
                                   // eslint-disable-next-line @next/next/no-img-element
@@ -760,8 +788,16 @@ export default async function DashboardPage({
                                   {holding.company_name || "No company name"}
                                 </p>
                               </div>
-                            </div>
-                            <div className="text-right">
+                            </Link>
+                            <div className="flex items-center gap-3 text-right">
+                              {symbol ? (
+                                <CashOutButton
+                                  currentPrice={Number(holding.current_price ?? 0)}
+                                  maxShares={Number(holding.quantity ?? 0)}
+                                  symbol={symbol}
+                                />
+                              ) : null}
+                              <div>
                               <p className="font-semibold">
                                 {formatCurrency(getHoldingValue(holding))}
                               </p>
@@ -776,8 +812,9 @@ export default async function DashboardPage({
                                   Number(holding.daily_change_percent ?? 0)
                                 )}
                               </p>
+                              </div>
                             </div>
-                          </Link>
+                          </div>
                         );
                       })
                     ) : (

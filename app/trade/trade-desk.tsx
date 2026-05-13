@@ -67,6 +67,10 @@ type ApiFailure = {
   error?: string;
 };
 
+type ChallengePortfolioResponse = AccountSnapshot["portfolio"] & {
+  starting_cash?: number | null;
+};
+
 function formatCurrency(value: number) {
   if (!Number.isFinite(value)) {
     return "--";
@@ -148,9 +152,11 @@ function getChartModel(points: CandlePoint[]) {
 }
 
 export default function TradeDesk({
+  challengeSlug,
   initialAccount,
   initialSymbol,
 }: {
+  challengeSlug?: string;
   initialAccount: AccountSnapshot;
   initialSymbol: string;
 }) {
@@ -219,7 +225,9 @@ export default function TradeDesk({
     startTransition(async () => {
       setMessage("");
 
-      const response = await fetch("/api/trade", {
+      const response = await fetch(
+        challengeSlug ? `/api/challenges/${challengeSlug}/trade` : "/api/trade",
+        {
         body: JSON.stringify({
           dollarAmount: dollarAmountNumber,
           orderMode,
@@ -229,18 +237,33 @@ export default function TradeDesk({
         }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
-      });
+        }
+      );
       const data = (await response.json()) as {
         account?: AccountSnapshot;
         error?: string;
+        snapshot?: {
+          account: ChallengePortfolioResponse;
+          holdings: AccountSnapshot["holdings"];
+          trades: AccountSnapshot["trades"];
+        };
       };
+      const updatedAccount =
+        data.account ??
+        (data.snapshot
+          ? {
+              holdings: data.snapshot.holdings,
+              portfolio: normalizeChallengePortfolio(data.snapshot.account),
+              trades: data.snapshot.trades,
+            }
+          : null);
 
-      if (!response.ok || !data.account) {
+      if (!response.ok || !updatedAccount) {
         setMessage(data.error ?? "Trade failed.");
         return;
       }
 
-      setAccount(data.account);
+      setAccount(updatedAccount);
       setMessage(
         `${side === "buy" ? "Bought" : "Sold"} ${Number(
           estimatedShares || 0
@@ -563,6 +586,24 @@ export default function TradeDesk({
       </aside>
     </div>
   );
+}
+
+function normalizeChallengePortfolio(
+  portfolio: ChallengePortfolioResponse
+): AccountSnapshot["portfolio"] {
+  if (!portfolio) {
+    return null;
+  }
+
+  return {
+    cash_balance: portfolio.cash_balance,
+    daily_change_amount: portfolio.daily_change_amount ?? 0,
+    daily_change_percent: portfolio.daily_change_percent ?? 0,
+    realized_gain_loss: portfolio.realized_gain_loss,
+    starting_balance: portfolio.starting_balance ?? portfolio.starting_cash ?? null,
+    total_value: portfolio.total_value,
+    unrealized_gain_loss: portfolio.unrealized_gain_loss,
+  };
 }
 
 function Metric({

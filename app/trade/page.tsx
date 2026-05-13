@@ -1,13 +1,45 @@
 import { logout } from "@/app/auth/actions";
+import ChallengeModeBar from "@/app/trade/challenge-mode-bar";
 import TradeDiscovery from "@/app/trade/trade-discovery";
 import AppSidebar from "@/components/app-sidebar";
+import {
+  getChallengeBySlug,
+  getChallengeSnapshot,
+} from "@/lib/challenges/account";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import type {
+  AccountHolding,
+  AccountPortfolio,
+  AccountTrade,
+} from "@/lib/trading/account";
 import { getAccountSnapshot } from "@/lib/trading/account";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-export default async function TradePage() {
+function cleanChallengeSlug(slug?: string) {
+  return slug?.trim().toLowerCase().replace(/[^a-z0-9-]/g, "") ?? "";
+}
+
+function toChallengePortfolio(
+  account: NonNullable<Awaited<ReturnType<typeof getChallengeSnapshot>>["account"]>
+): AccountPortfolio {
+  return {
+    cash_balance: account.cash_balance,
+    daily_change_amount: 0,
+    daily_change_percent: 0,
+    realized_gain_loss: account.realized_gain_loss,
+    starting_balance: account.starting_cash,
+    total_value: account.total_value,
+    unrealized_gain_loss: account.unrealized_gain_loss,
+  };
+}
+
+export default async function TradePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ challenge?: string }>;
+}) {
   if (!hasSupabaseConfig()) {
     redirect("/login");
   }
@@ -21,14 +53,41 @@ export default async function TradePage() {
     redirect("/login");
   }
 
-  const account = await getAccountSnapshot(supabase, user.id);
+  const resolvedSearchParams = await searchParams;
+  const challengeSlug = cleanChallengeSlug(resolvedSearchParams?.challenge);
+  const challenge = challengeSlug
+    ? await getChallengeBySlug(supabase, challengeSlug)
+    : null;
+  const challengeSnapshot = challenge
+    ? await getChallengeSnapshot({ challenge, supabase, userId: user.id })
+    : null;
+  const account = challengeSnapshot
+      ? {
+        holdings: challengeSnapshot.holdings as unknown as AccountHolding[],
+        portfolio: challengeSnapshot.account
+          ? toChallengePortfolio(challengeSnapshot.account)
+          : null,
+        trades: challengeSnapshot.trades as unknown as AccountTrade[],
+      }
+    : await getAccountSnapshot(supabase, user.id);
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white">
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="trade" />
 
-        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+        <div
+          className={`px-5 pb-6 sm:px-8 lg:overflow-y-auto lg:px-10 ${
+            challengeSnapshot ? "pt-0" : "pt-6"
+          }`}
+        >
+          {challengeSnapshot ? (
+            <ChallengeModeBar
+              challengeSlug={challengeSlug}
+              challengeTitle={challenge?.title ?? undefined}
+            />
+          ) : null}
+
           <header className="flex items-center justify-between gap-4">
             <div>
               <h1 className="text-5xl font-semibold tracking-tight sm:text-6xl">
@@ -45,7 +104,10 @@ export default async function TradePage() {
             </form>
           </header>
 
-          <TradeDiscovery initialAccount={account} />
+          <TradeDiscovery
+            challengeSlug={challengeSnapshot ? challengeSlug : undefined}
+            initialAccount={account}
+          />
         </div>
       </div>
     </main>
