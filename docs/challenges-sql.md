@@ -201,6 +201,13 @@ create policy "addressee can respond to friend requests"
   using (addressee_id = auth.uid())
   with check (addressee_id = auth.uid());
 
+drop policy if exists "users can remove own friendships" on public.friendships;
+create policy "users can remove own friendships"
+  on public.friendships
+  for delete
+  to authenticated
+  using (requester_id = auth.uid() or addressee_id = auth.uid());
+
 insert into public.challenge_definitions (
   slug,
   title,

@@ -91,6 +91,22 @@ type YahooChartResponse = {
           volume?: Array<number | null>;
         }>;
       };
+      meta?: {
+        chartPreviousClose?: number;
+        currentTradingPeriod?: {
+          regular?: {
+            end?: number;
+            start?: number;
+          };
+        };
+        currency?: string;
+        exchangeName?: string;
+        instrumentType?: string;
+        previousClose?: number;
+        regularMarketPrice?: number;
+        regularMarketTime?: number;
+        symbol?: string;
+      };
       timestamp?: number[];
     }>;
   };
@@ -210,6 +226,16 @@ export async function searchStocks(query: string) {
 }
 
 export async function getStockQuote(symbol: string): Promise<MarketQuote> {
+  const yahooQuote = await getYahooQuote(symbol).catch(() => null);
+
+  if (yahooQuote) {
+    return yahooQuote;
+  }
+
+  return getFinnhubQuote(symbol);
+}
+
+async function getFinnhubQuote(symbol: string): Promise<MarketQuote> {
   const ticker = getTicker(symbol);
   const data = await readMarketCache({
     key: `finnhub:quote:${ticker}`,
@@ -237,6 +263,72 @@ export async function getStockQuote(symbol: string): Promise<MarketQuote> {
     symbol: ticker,
     timestamp: Number(data.t ?? 0),
   };
+}
+
+async function getYahooQuote(symbol: string): Promise<MarketQuote> {
+  const ticker = getTicker(symbol);
+  const cacheBucket = Math.floor(Date.now() / QUOTE_TTL_MS);
+  const data = await readMarketCache({
+    key: `yahoo:quote:${ticker}:${cacheBucket}`,
+    load: () =>
+      yahooChartRequest<YahooChartResponse>(ticker, {
+        includePrePost: "false",
+        interval: "1d",
+        range: "5d",
+      }),
+    staleMs: 2 * 60 * 1000,
+    ttlMs: QUOTE_TTL_MS,
+  });
+  const result = data.chart?.result?.[0];
+  const meta = result?.meta;
+  const quote = result?.indicators?.quote?.[0];
+  const latestIndex = getLatestValidCloseIndex(quote?.close ?? []);
+  const currentPrice = Number(
+    meta?.regularMarketPrice ?? quote?.close?.[latestIndex] ?? 0
+  );
+  const previousClose = Number(
+    meta?.chartPreviousClose ??
+      meta?.previousClose ??
+      (latestIndex > 0 ? quote?.close?.[latestIndex - 1] : 0) ??
+      0
+  );
+  const timestamp = Number(
+    meta?.regularMarketTime ?? result?.timestamp?.[latestIndex] ?? Math.floor(Date.now() / 1000)
+  );
+  const open = Number(quote?.open?.[latestIndex] ?? currentPrice);
+  const high = Number(quote?.high?.[latestIndex] ?? currentPrice);
+  const low = Number(quote?.low?.[latestIndex] ?? currentPrice);
+
+  if (!ticker || !Number.isFinite(currentPrice) || currentPrice <= 0) {
+    throw new Error("Yahoo did not return a valid market price.");
+  }
+
+  const change = previousClose > 0 ? currentPrice - previousClose : 0;
+  const changePercent = previousClose > 0 ? (change / previousClose) * 100 : 0;
+
+  return {
+    change,
+    changePercent,
+    currentPrice,
+    high: Number.isFinite(high) && high > 0 ? high : currentPrice,
+    low: Number.isFinite(low) && low > 0 ? low : currentPrice,
+    open: Number.isFinite(open) && open > 0 ? open : currentPrice,
+    previousClose: previousClose > 0 ? previousClose : currentPrice,
+    symbol: ticker,
+    timestamp,
+  };
+}
+
+function getLatestValidCloseIndex(values: Array<number | null>) {
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    const value = Number(values[index] ?? 0);
+
+    if (Number.isFinite(value) && value > 0) {
+      return index;
+    }
+  }
+
+  return 0;
 }
 
 export async function getCompanyProfile(symbol: string) {

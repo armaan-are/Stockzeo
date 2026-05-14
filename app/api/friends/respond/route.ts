@@ -43,6 +43,7 @@ export async function POST(request: Request) {
       throw new Error(error.message);
     }
 
+    revalidatePath("/friends");
     revalidatePath("/challenges");
 
     return apiOk({ ok: true });

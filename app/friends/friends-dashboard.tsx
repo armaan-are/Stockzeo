@@ -1,6 +1,7 @@
 "use client";
 
 import type { AccountTrade } from "@/lib/trading/account";
+import type { ReactNode } from "react";
 import { useEffect, useState, useTransition } from "react";
 
 type Profile = {
@@ -12,9 +13,11 @@ type Profile = {
 
 type Friendship = {
   addressee_id: string | null;
+  created_at: string | null;
   id: number;
   requester_id: string | null;
   status: string | null;
+  updated_at: string | null;
 };
 
 type FriendTrade = AccountTrade & {
@@ -27,7 +30,7 @@ function displayName(profile?: Profile | null) {
     .filter(Boolean)
     .join(" ");
 
-  return fullName || profile?.email || "Trader";
+  return fullName || "Trader";
 }
 
 function initials(profile?: Profile | null) {
@@ -42,24 +45,69 @@ function formatCurrency(value: number) {
   }).format(value);
 }
 
+function formatDate(value?: string | null) {
+  if (!value) {
+    return "Unknown";
+  }
+
+  return new Date(value).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getFriendId(friendship: Friendship, userId: string) {
+  return friendship.requester_id === userId
+    ? friendship.addressee_id
+    : friendship.requester_id;
+}
+
 export default function FriendsDashboard({
-  friends,
+  acceptedFriendships,
   incomingRequests,
   outgoingRequests,
   profileById,
   trades,
+  userId,
 }: {
-  friends: Profile[];
+  acceptedFriendships: Friendship[];
   incomingRequests: Friendship[];
   outgoingRequests: Friendship[];
   profileById: Record<string, Profile>;
   trades: FriendTrade[];
+  userId: string;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Profile[]>([]);
   const [notice, setNotice] = useState("");
   const [visibleIncoming, setVisibleIncoming] = useState(incomingRequests);
+  const [visibleFriendships, setVisibleFriendships] = useState(acceptedFriendships);
+  const [showAllActivity, setShowAllActivity] = useState(false);
+  const [showAllFriends, setShowAllFriends] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const friendEntries = visibleFriendships
+    .map((friendship) => {
+      const friendId = getFriendId(friendship, userId);
+
+      if (!friendId) {
+        return null;
+      }
+
+      return {
+        addedAt: friendship.updated_at ?? friendship.created_at,
+        friendship,
+        friendId,
+        profile: profileById[friendId],
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  const activeFriendIds = new Set(friendEntries.map((entry) => entry.friendId));
+  const friendTrades = trades.filter((trade) =>
+    trade.user_id ? activeFriendIds.has(trade.user_id) : false
+  );
+  const recentTrades = friendTrades.slice(0, 20);
+  const visibleFriends = friendEntries.slice(0, 20);
 
   useEffect(() => {
     let ignore = false;
@@ -116,18 +164,118 @@ export default function FriendsDashboard({
         setVisibleIncoming((requests) =>
           requests.filter((request) => request.id !== friendshipId)
         );
+        if (status === "accepted") {
+          const acceptedRequest = visibleIncoming.find(
+            (request) => request.id === friendshipId
+          );
+
+          if (acceptedRequest) {
+            setVisibleFriendships((friendships) => [
+              ...friendships,
+              {
+                ...acceptedRequest,
+                status: "accepted",
+                updated_at: new Date().toISOString(),
+              },
+            ]);
+          }
+        }
         setNotice(status === "accepted" ? "Friend request accepted." : "Request declined.");
       }
     });
   }
 
+  function removeFriend(friendshipId: number) {
+    startTransition(async () => {
+      const response = await fetch("/api/friends/remove", {
+        body: JSON.stringify({ friendshipId }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+
+      if (response.ok) {
+        setVisibleFriendships((friendships) =>
+          friendships.filter((friendship) => friendship.id !== friendshipId)
+        );
+        setNotice("Friend removed.");
+      }
+    });
+  }
+
+  function renderActivity(trade: FriendTrade) {
+    const profile = trade.user_id ? profileById[trade.user_id] : null;
+
+    return (
+      <article
+        className="grid gap-3 py-5 md:grid-cols-[minmax(0,1fr)_110px_130px_120px]"
+        key={trade.id}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-300 text-xs font-black text-black">
+            {initials(profile)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-black">
+              {displayName(profile)}
+            </span>
+            <span className="block truncate text-xs font-semibold text-zinc-500">
+              {trade.created_at ? new Date(trade.created_at).toLocaleString() : "No date"}
+            </span>
+          </span>
+        </div>
+        <p className="font-black">{trade.symbol}</p>
+        <p className="font-bold text-zinc-400">
+          {Number(trade.quantity ?? 0).toLocaleString()} sh
+        </p>
+        <p
+          className={`font-black ${
+            trade.side === "sell" ? "text-emerald-300" : "text-zinc-100"
+          }`}
+        >
+          {trade.side === "sell" ? "Sold" : "Bought"}{" "}
+          {formatCurrency(Number(trade.total_amount ?? 0))}
+        </p>
+      </article>
+    );
+  }
+
+  function renderFriend(entry: (typeof friendEntries)[number]) {
+    return (
+      <article
+        className="flex items-center justify-between gap-4 rounded-[14px] bg-white/[0.04] p-4"
+        key={entry.friendship.id}
+      >
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-300 text-xs font-black text-black">
+            {initials(entry.profile)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-black">
+              {displayName(entry.profile)}
+            </span>
+            <span className="block truncate text-xs font-semibold text-zinc-500">
+              Date Added: {formatDate(entry.addedAt)}
+            </span>
+          </span>
+        </span>
+        <button
+          aria-label={`Remove ${displayName(entry.profile)}`}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-lg leading-none text-zinc-400 transition hover:bg-red-400/15 hover:text-red-200"
+          disabled={isPending}
+          onClick={() => removeFriend(entry.friendship.id)}
+          type="button"
+        >
+          ×
+        </button>
+      </article>
+    );
+  }
+
   return (
-    <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
+    <>
+      <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
       <section>
         <section className="border-b border-white/10 pb-8">
-          <h2 className="max-w-3xl text-5xl font-semibold tracking-tight text-[#1D8B6B] sm:text-6xl">
-            Your trading circle
-          </h2>
           <p className="mt-4 max-w-2xl text-lg font-semibold leading-7 text-zinc-400">
             Add friends, manage requests, and keep an eye on the trades your
             network is making.
@@ -135,47 +283,21 @@ export default function FriendsDashboard({
         </section>
 
         <section className="py-8">
-          <h2 className="text-2xl font-bold">Friend activity</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-2xl font-bold">Friend activity</h2>
+            {friendTrades.length > 20 ? (
+              <button
+                className="rounded-full bg-white/[0.06] px-4 py-2 text-xs font-black text-[#579EBF] transition hover:bg-white/[0.1]"
+                onClick={() => setShowAllActivity(true)}
+                type="button"
+              >
+                View all
+              </button>
+            ) : null}
+          </div>
           <div className="mt-5 divide-y divide-white/10">
-            {trades.length ? (
-              trades.map((trade) => {
-                const profile = trade.user_id ? profileById[trade.user_id] : null;
-
-                return (
-                  <article
-                    className="grid gap-3 py-5 md:grid-cols-[minmax(0,1fr)_110px_130px_120px]"
-                    key={trade.id}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-300 text-xs font-black text-black">
-                        {initials(profile)}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate font-black">
-                          {displayName(profile)}
-                        </span>
-                        <span className="block truncate text-xs font-semibold text-zinc-500">
-                          {trade.created_at
-                            ? new Date(trade.created_at).toLocaleString()
-                            : "No date"}
-                        </span>
-                      </span>
-                    </div>
-                    <p className="font-black">{trade.symbol}</p>
-                    <p className="font-bold text-zinc-400">
-                      {Number(trade.quantity ?? 0).toLocaleString()} sh
-                    </p>
-                    <p
-                      className={`font-black ${
-                        trade.side === "sell" ? "text-emerald-300" : "text-zinc-100"
-                      }`}
-                    >
-                      {trade.side === "sell" ? "Sold" : "Bought"}{" "}
-                      {formatCurrency(Number(trade.total_amount ?? 0))}
-                    </p>
-                  </article>
-                );
-              })
+            {recentTrades.length ? (
+              recentTrades.map(renderActivity)
             ) : (
               <p className="py-8 text-sm font-semibold text-zinc-500">
                 Friend trades will appear after accepted friends place orders
@@ -186,29 +308,21 @@ export default function FriendsDashboard({
         </section>
 
         <section className="py-8">
-          <h2 className="text-2xl font-bold">Friends list</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-2xl font-bold">Friends list</h2>
+            {friendEntries.length > 20 ? (
+              <button
+                className="rounded-full bg-white/[0.06] px-4 py-2 text-xs font-black text-[#579EBF] transition hover:bg-white/[0.1]"
+                onClick={() => setShowAllFriends(true)}
+                type="button"
+              >
+                View all
+              </button>
+            ) : null}
+          </div>
           <div className="mt-5 grid gap-4 md:grid-cols-2">
-            {friends.length ? (
-              friends.map((friend) => (
-                <article
-                  className="flex items-center justify-between gap-4 rounded-[14px] bg-white/[0.04] p-4"
-                  key={friend.auth_user_id}
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-300 text-xs font-black text-black">
-                      {initials(friend)}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-black">
-                        {displayName(friend)}
-                      </span>
-                      <span className="block truncate text-xs font-semibold text-zinc-500">
-                        {friend.email}
-                      </span>
-                    </span>
-                  </span>
-                </article>
-              ))
+            {visibleFriends.length ? (
+              visibleFriends.map(renderFriend)
             ) : (
               <p className="text-sm font-semibold text-zinc-500">
                 No accepted friends yet.
@@ -243,7 +357,7 @@ export default function FriendsDashboard({
                     {displayName(profile)}
                   </span>
                   <span className="block truncate text-xs font-semibold text-zinc-500">
-                    {profile.email}
+                    Trader profile
                   </span>
                 </span>
                 <span className="text-xs font-black text-emerald-300">Add</span>
@@ -270,7 +384,7 @@ export default function FriendsDashboard({
                   <article className="rounded-xl bg-white/[0.04] p-3" key={request.id}>
                     <p className="text-sm font-black">{displayName(profile)}</p>
                     <p className="mt-1 truncate text-xs font-semibold text-zinc-500">
-                      {profile?.email}
+                      Incoming request
                     </p>
                     <div className="mt-3 flex gap-2">
                       <button
@@ -324,7 +438,50 @@ export default function FriendsDashboard({
             )}
           </div>
         </section>
-      </aside>
+        </aside>
+      </div>
+      {showAllActivity ? (
+        <FriendsModal title="All friend activity" onClose={() => setShowAllActivity(false)}>
+          <div className="divide-y divide-white/10">
+            {friendTrades.length ? friendTrades.map(renderActivity) : null}
+          </div>
+        </FriendsModal>
+      ) : null}
+      {showAllFriends ? (
+        <FriendsModal title="All friends" onClose={() => setShowAllFriends(false)}>
+          <div className="grid gap-4 md:grid-cols-2">
+            {friendEntries.map(renderFriend)}
+          </div>
+        </FriendsModal>
+      ) : null}
+    </>
+  );
+}
+
+function FriendsModal({
+  children,
+  onClose,
+  title,
+}: {
+  children: ReactNode;
+  onClose: () => void;
+  title: string;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-5">
+      <section className="max-h-[82vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-white/10 bg-[#0B1426] p-6 shadow-2xl">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-2xl font-bold">{title}</h2>
+          <button
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[0.08] text-xl text-zinc-300 transition hover:bg-white/[0.12] hover:text-white"
+            onClick={onClose}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+        <div className="mt-5">{children}</div>
+      </section>
     </div>
   );
 }

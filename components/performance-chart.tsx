@@ -45,24 +45,35 @@ function formatHoverDate(timestamp: number) {
   });
 }
 
-function formatTickLabel(timestamp: number, range: PerformanceChartRange) {
+function formatTickLabel(
+  timestamp: number,
+  range: PerformanceChartRange,
+  spanDays: number
+) {
   const date = new Date(timestamp);
 
-  if (range === "1d") {
+  if (range === "1d" || spanDays <= 2) {
     return date.toLocaleTimeString("en-US", {
       hour: "numeric",
       minute: "2-digit",
     });
   }
 
-  if (range === "1w") {
+  if (range === "1w" || spanDays <= 14) {
     return date.toLocaleDateString("en-US", {
       weekday: "short",
     });
   }
 
-  if (["1y", "2y", "5y", "10y", "all"].includes(range)) {
+  if (spanDays > 365 * 3 || ["2y", "5y", "10y"].includes(range)) {
     return date.toLocaleDateString("en-US", {
+      year: "numeric",
+    });
+  }
+
+  if (spanDays > 370 || range === "1y" || range === "all") {
+    return date.toLocaleDateString("en-US", {
+      month: "short",
       year: "numeric",
     });
   }
@@ -109,11 +120,18 @@ function getChartModel(points: PerformanceChartPoint[], range: PerformanceChartR
   const top = 18;
   const bottom = 42;
   const sortedPoints = [...points].sort((left, right) => left.timestamp - right.timestamp);
+  const firstTimestamp = sortedPoints[0]?.timestamp ?? Date.now();
+  const lastTimestamp = sortedPoints.at(-1)?.timestamp ?? firstTimestamp;
+  const spanDays = Math.max(
+    1,
+    (lastTimestamp - firstTimestamp) / (24 * 60 * 60 * 1000)
+  );
   const values = sortedPoints.map((point) => point.value);
   const rawMin = Math.min(...values);
   const rawMax = Math.max(...values);
   const rawSpread = Math.max(rawMax - rawMin, Math.abs(rawMax) * 0.012, 100);
-  const min = rawMin - rawSpread * 0.12;
+  const min =
+    rawMin >= 0 ? Math.max(0, rawMin - rawSpread * 0.12) : rawMin - rawSpread * 0.12;
   const max = rawMax + rawSpread * 0.12;
   const spread = Math.max(max - min, 1);
   const usableWidth = width - left - right;
@@ -144,7 +162,7 @@ function getChartModel(points: PerformanceChartPoint[], range: PerformanceChartR
     fillPath,
     linePath,
     xTicks: getTickIndexes(sortedPoints.length, range).map((index) => ({
-      label: formatTickLabel(sortedPoints[index].timestamp, range),
+      label: formatTickLabel(sortedPoints[index].timestamp, range, spanDays),
       x: coordinates[index].x,
     })),
     yTicks: yValues.map((value) => ({

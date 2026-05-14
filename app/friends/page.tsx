@@ -62,7 +62,6 @@ export default async function FriendsPage() {
           .select("id,user_id,symbol,side,quantity,price,total_amount,created_at")
           .in("user_id", friendIds)
           .order("created_at", { ascending: false })
-          .limit(30)
       : Promise.resolve({ data: [], error: null }),
   ]);
   const profiles = ((profilesResult.data ?? []) as FriendProfile[]).filter(
@@ -114,8 +113,8 @@ export default async function FriendsPage() {
             </section>
           ) : (
             <FriendsDashboard
-              friends={profiles.filter((profile) =>
-                friendIds.includes(profile.auth_user_id as string)
+              acceptedFriendships={friendships.filter(
+                (friendship) => friendship.status === "accepted"
               )}
               incomingRequests={friendships.filter(
                 (friendship) =>
@@ -129,6 +128,7 @@ export default async function FriendsPage() {
               )}
               profileById={profileById}
               trades={(tradesResult.data ?? []) as FriendTrade[]}
+              userId={user.id}
             />
           )}
         </div>
