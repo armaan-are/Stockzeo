@@ -1,5 +1,5 @@
 import { apiError, apiOk } from "@/lib/api/responses";
-import type { MarketQuote } from "@/lib/market/finnhub";
+import type { CompanyProfile, MarketQuote } from "@/lib/market/finnhub";
 import {
   getCandles,
   getCompanyNews,
@@ -8,6 +8,12 @@ import {
 } from "@/lib/market/finnhub";
 
 export const dynamic = "force-dynamic";
+
+type MarketRange = {
+  days: number;
+  to?: number;
+  useIpoDate?: boolean;
+};
 
 export async function GET(
   request: Request,
@@ -20,13 +26,28 @@ export async function GET(
     const range = getRange(searchParams);
     const quoteRequest = getStockQuote(symbol);
     const profileRequest = getCompanyProfile(symbol);
-    const candlesRequest = getCandles(symbol, range.days, { to: range.to });
     const newsRequest = getCompanyNews(symbol);
-    const [quote, settled] = await Promise.all([
+    const [quote, settledProfile, settledNews] = await Promise.all([
       quoteRequest,
-      Promise.allSettled([profileRequest, candlesRequest, newsRequest]),
+      profileRequest.then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason) => ({ reason, status: "rejected" as const })
+      ),
+      newsRequest.then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason) => ({ reason, status: "rejected" as const })
+      ),
     ]);
-    const [settledProfile, settledCandles, settledNews] = settled;
+    const candleDays = getCandleDays(
+      range,
+      settledProfile.status === "fulfilled" ? settledProfile.value : null
+    );
+    const settledCandles = await getCandles(symbol, candleDays, {
+      to: range.to,
+    }).then(
+      (value) => ({ status: "fulfilled" as const, value }),
+      (reason) => ({ reason, status: "rejected" as const })
+    );
     const warnings = [
       settledProfile.status === "rejected"
         ? getProviderWarning("profile", settledProfile.reason)
@@ -39,7 +60,7 @@ export async function GET(
     const candles =
       settledCandles.status === "fulfilled" && settledCandles.value.length
         ? settledCandles.value
-        : getQuoteFallbackCandles(quote, range.days);
+        : getQuoteFallbackCandles(quote, candleDays);
 
     return apiOk({
       candles,
@@ -56,7 +77,7 @@ export async function GET(
   }
 }
 
-function getRange(searchParams: URLSearchParams) {
+function getRange(searchParams: URLSearchParams): MarketRange {
   const range = searchParams.get("range");
 
   if (range === "custom") {
@@ -82,10 +103,10 @@ function getRange(searchParams: URLSearchParams) {
     "2y": 730,
     "5y": 1825,
     "10y": 3650,
-    all: 3650,
+    all: 22000,
   };
 
-  return { days: ranges[range ?? ""] ?? 180 };
+  return { days: ranges[range ?? ""] ?? 180, useIpoDate: range === "all" };
 }
 
 function getCustomRange(searchParams: URLSearchParams) {
@@ -108,6 +129,25 @@ function getProviderWarning(area: string, reason: unknown) {
   const detail = reason instanceof Error ? reason.message : "provider failure";
 
   return `Finnhub ${area} unavailable: ${detail}`;
+}
+
+function getCandleDays(
+  range: MarketRange,
+  profile: CompanyProfile | null
+) {
+  if (!range.useIpoDate || !profile?.ipo) {
+    return range.days;
+  }
+
+  const ipoTime = new Date(`${profile.ipo}T00:00:00`).getTime();
+
+  if (!Number.isFinite(ipoTime)) {
+    return range.days;
+  }
+
+  const ipoDays = Math.ceil((Date.now() - ipoTime) / (24 * 60 * 60 * 1000));
+
+  return Math.min(Math.max(ipoDays + 14, 3650), range.days);
 }
 
 function getQuoteFallbackCandles(quote: MarketQuote, days: number) {

@@ -111,12 +111,14 @@ export default function PublicAuthLanding({
             <div className="flex flex-1 flex-col justify-center gap-9 py-12 lg:py-8">
               <div>
                 <h1 className="max-w-2xl text-4xl font-extrabold leading-[1.05] tracking-normal xl:text-5xl">
-                  Practice trades before real money.
+                  Master the market before risking real money.
                 </h1>
                 <p className="mt-6 max-w-xl text-lg font-semibold leading-8 text-white/70">
-                  StockZeo is a calm paper-trading workspace for learning order
-                  flow, tracking positions, and building a real routine.
+                  Stockzeo gives you a real trading experience with virtual capital, live pricing, 
+                  and powerful portfolio analytics, all in a clean, distraction-free platform.
                 </p>
+                <p className="mt-6 max-w-xl text-lg font-semibold leading-8 text-white/70">
+                  Try it out and compete with friends to make the most money.</p>
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 </div>
               </div>
@@ -326,9 +328,6 @@ export default function PublicAuthLanding({
       <section className="border-b border-[#d9ddcf] bg-[#f5f2ea] px-5 py-16 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-7xl">
           <div className="max-w-2xl">
-            <p className="text-sm font-extrabold uppercase tracking-[0.16em] text-[#5d6d62]">
-              Built for the first hundred reps
-            </p>
             <h2 className="mt-3 text-4xl font-extrabold tracking-normal text-[#111913]">
               Enough structure to learn, not so much that it gets in the way.
             </h2>

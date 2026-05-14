@@ -1,6 +1,7 @@
 import { readMarketCache } from "@/lib/market/cache";
 
 const FINNHUB_BASE_URL = "https://finnhub.io/api/v1";
+const YAHOO_CHART_BASE_URL = "https://query1.finance.yahoo.com/v8/finance/chart";
 const FINNHUB_TIMEOUT_MS = 4500;
 const QUOTE_TTL_MS = 15 * 1000;
 const SEARCH_TTL_MS = 10 * 60 * 1000;
@@ -77,6 +78,24 @@ type FinnhubCandleResponse = {
   v?: number[];
 };
 
+type YahooChartResponse = {
+  chart?: {
+    error?: { code?: string; description?: string } | null;
+    result?: Array<{
+      indicators?: {
+        quote?: Array<{
+          close?: Array<number | null>;
+          high?: Array<number | null>;
+          low?: Array<number | null>;
+          open?: Array<number | null>;
+          volume?: Array<number | null>;
+        }>;
+      };
+      timestamp?: number[];
+    }>;
+  };
+};
+
 function getFinnhubKey() {
   return process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY;
 }
@@ -134,6 +153,41 @@ async function finnhubRequest<T>(
   }
 
   return (await response.json()) as T;
+}
+
+async function yahooChartRequest<T>(
+  symbol: string,
+  params: Record<string, string | number>
+) {
+  const url = new URL(`${YAHOO_CHART_BASE_URL}/${symbol}`);
+  Object.entries(params).forEach(([key, value]) => {
+    url.searchParams.set(key, String(value));
+  });
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FINNHUB_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(url, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      throw new Error(`Yahoo chart request failed with ${response.status}.`);
+    }
+
+    return (await response.json()) as T;
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("Yahoo chart request timed out.");
+    }
+
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function searchStocks(query: string) {
@@ -207,6 +261,18 @@ export async function getCandles(
   const ticker = getTicker(symbol);
   const to = options.to ?? Math.floor(Date.now() / 1000);
   const from = to - days * 24 * 60 * 60;
+  const yahooCandles = await getYahooCandles(
+    ticker,
+    from,
+    to,
+    getYahooInterval(days),
+    days
+  );
+
+  if (yahooCandles.length) {
+    return yahooCandles;
+  }
+
   const resolution = days <= 1 ? "15" : days <= 7 ? "60" : "D";
   const cacheBucket = Math.floor(to / (15 * 60));
   const data = await readMarketCache({
@@ -234,6 +300,83 @@ export async function getCandles(
     time,
     volume: Number(data.v?.[index] ?? 0),
   }));
+}
+
+async function getYahooCandles(
+  ticker: string,
+  from: number,
+  to: number,
+  interval: "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo",
+  days: number
+) {
+  const cacheBucket = Math.floor(to / (60 * 60));
+  const data = await readMarketCache({
+    key: `yahoo:candles:${ticker}:${days}:${interval}:${cacheBucket}`,
+    load: () =>
+      yahooChartRequest<YahooChartResponse>(ticker, {
+        events: "history",
+        includeAdjustedClose: "true",
+        interval,
+        period1: from,
+        period2: to,
+      }),
+    staleMs: 24 * 60 * 60 * 1000,
+    ttlMs: CANDLES_TTL_MS,
+  });
+  const result = data.chart?.result?.[0];
+  const quote = result?.indicators?.quote?.[0];
+
+  if (data.chart?.error) {
+    throw new Error(
+      data.chart.error.description || data.chart.error.code || "Yahoo chart failed."
+    );
+  }
+
+  if (!result?.timestamp?.length || !quote?.close?.length) {
+    return [];
+  }
+
+  return result.timestamp
+    .map((time, index) => {
+      const close = Number(quote.close?.[index] ?? 0);
+      const open = Number(quote.open?.[index] ?? close);
+      const high = Number(quote.high?.[index] ?? close);
+      const low = Number(quote.low?.[index] ?? close);
+
+      if (!Number.isFinite(close) || close <= 0) {
+        return null;
+      }
+
+      return {
+        close,
+        high: Number.isFinite(high) && high > 0 ? high : close,
+        low: Number.isFinite(low) && low > 0 ? low : close,
+        open: Number.isFinite(open) && open > 0 ? open : close,
+        time,
+        volume: Number(quote.volume?.[index] ?? 0),
+      };
+    })
+    .filter((point): point is CandlePoint => point !== null);
+}
+
+function getYahooInterval(days: number): "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo" {
+  if (days <= 1) {
+    return "5m";
+  }
+
+  if (days <= 7) {
+    return "1h";
+  }
+
+  if (days <= 365) {
+    return "1d";
+  }
+
+  if (days <= 3650) {
+    return "1wk";
+  }
+
+  return "1mo";
 }
 
 export async function getCompanyNews(symbol: string) {

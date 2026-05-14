@@ -6,6 +6,10 @@ import type {
   AccountTrade,
 } from "@/lib/trading/account";
 import CashOutButton from "@/components/cash-out-button";
+import PerformanceChart, {
+  type PerformanceChartPoint,
+  type PerformanceChartRange,
+} from "@/components/performance-chart";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -35,6 +39,15 @@ type AccountSnapshot = {
   trades: AccountTrade[];
 };
 
+type AccountRange = "1m" | "3m" | "1y" | "all";
+
+const accountRanges: { label: string; value: AccountRange }[] = [
+  { label: "1M", value: "1m" },
+  { label: "3M", value: "3m" },
+  { label: "1Y", value: "1y" },
+  { label: "All", value: "all" },
+];
+
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("en-US", {
     currency: "USD",
@@ -60,73 +73,50 @@ function getHoldingValue(holding: AccountHolding) {
   return Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0);
 }
 
-function getChartModel(points: HistoryPoint[], currentValue: number) {
+function getRangeCutoff(range: AccountRange) {
+  if (range === "all") {
+    return null;
+  }
+
+  const date = new Date();
+
+  if (range === "1m") {
+    date.setMonth(date.getMonth() - 1);
+  }
+
+  if (range === "3m") {
+    date.setMonth(date.getMonth() - 3);
+  }
+
+  if (range === "1y") {
+    date.setFullYear(date.getFullYear() - 1);
+  }
+
+  return date.getTime();
+}
+
+function getPerformancePoints(
+  points: HistoryPoint[],
+  currentValue: number,
+  range: AccountRange
+): PerformanceChartPoint[] {
+  const cutoff = getRangeCutoff(range);
   const parsedPoints = [
     ...points
       .filter((point) => point.recorded_on)
       .map((point) => ({
-        label: new Date(`${point.recorded_on}T12:00:00`).toLocaleDateString(
-          "en-US",
-          { day: "numeric", month: "short" }
-        ),
         timestamp: new Date(`${point.recorded_on}T12:00:00`).getTime(),
-        value: Number(point.total_value ?? 0) + Number(point.cash_balance ?? 0),
+        value: Number(point.total_value ?? 0),
       })),
     {
-      label: "Now",
       timestamp: Date.now(),
       value: currentValue,
     },
-  ].sort((left, right) => left.timestamp - right.timestamp);
+  ]
+    .filter((point) => !cutoff || point.timestamp >= cutoff)
+    .sort((left, right) => left.timestamp - right.timestamp);
 
-  const width = 720;
-  const height = 260;
-  const left = 66;
-  const right = 18;
-  const top = 20;
-  const bottom = 38;
-  const values = parsedPoints.map((point) => point.value);
-  const rawMin = Math.min(...values, currentValue);
-  const rawMax = Math.max(...values, currentValue);
-  const padding =
-    rawMax === rawMin ? Math.max(Math.abs(rawMax) * 0.02, 100) : (rawMax - rawMin) * 0.1;
-  const min = rawMin - padding;
-  const max = rawMax + padding;
-  const spread = Math.max(max - min, 1);
-  const usableWidth = width - left - right;
-  const usableHeight = height - top - bottom;
-  const coordinates = parsedPoints.map((point, index) => {
-    const x =
-      parsedPoints.length === 1
-        ? left + usableWidth / 2
-        : left + (index / (parsedPoints.length - 1)) * usableWidth;
-    const y = top + (1 - (point.value - min) / spread) * usableHeight;
-
-    return { ...point, x, y };
-  });
-  const path = coordinates
-    .map(
-      (point, index) =>
-        `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
-    )
-    .join(" ");
-  const yTicks = [max, min + spread / 2, min].map((value) => ({
-    label: formatCurrency(value),
-    y: top + (1 - (value - min) / spread) * usableHeight,
-  }));
-  const xIndexes = Array.from(
-    new Set([0, Math.floor((coordinates.length - 1) / 2), coordinates.length - 1])
-  );
-
-  return {
-    coordinates,
-    path,
-    xTicks: xIndexes.map((index) => ({
-      label: coordinates[index]?.label ?? "",
-      x: coordinates[index]?.x ?? left,
-    })),
-    yTicks,
-  };
+  return parsedPoints.length ? parsedPoints : [{ timestamp: Date.now(), value: currentValue }];
 }
 
 export default function AccountDashboard({
@@ -143,6 +133,7 @@ export default function AccountDashboard({
   userId: string;
 }) {
   const [currentAccount] = useState(account);
+  const [accountRange, setAccountRange] = useState<AccountRange>("1m");
   const cashBalance = Number(currentAccount.portfolio?.cash_balance ?? 0);
   const securitiesValue = currentAccount.holdings.reduce(
     (total, holding) => total + getHoldingValue(holding),
@@ -158,9 +149,9 @@ export default function AccountDashboard({
   const sortedHoldings = [...currentAccount.holdings].sort(
     (left, right) => getHoldingValue(right) - getHoldingValue(left)
   );
-  const chart = useMemo(
-    () => getChartModel(history, totalAccount),
-    [history, totalAccount]
+  const performancePoints = useMemo(
+    () => getPerformancePoints(history, totalAccount, accountRange),
+    [accountRange, history, totalAccount]
   );
 
   return (
@@ -215,84 +206,30 @@ export default function AccountDashboard({
               </p>
             </div>
             <div className="flex rounded-full bg-black/20 p-1 text-xs font-black">
-              {["1M", "3M", "1Y", "All"].map((range) => (
+              {accountRanges.map((range) => (
                 <button
-                  className="rounded-full px-3 py-1.5 text-zinc-400 transition first:bg-[#579EBF] first:text-black hover:text-white"
-                  key={range}
+                  className={`rounded-full px-3 py-1.5 transition ${
+                    accountRange === range.value
+                      ? "bg-[#579EBF] text-black"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                  key={range.value}
+                  onClick={() => setAccountRange(range.value)}
                   type="button"
                 >
-                  {range}
+                  {range.label}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="mt-6 h-72 overflow-hidden border-y border-white/10 bg-black/10">
-            <svg
-              aria-label="Account performance chart"
-              className="h-full w-full"
-              preserveAspectRatio="none"
-              role="img"
-              viewBox="0 0 720 260"
-            >
-              {chart.yTicks.map((tick) => (
-                <line
-                  key={tick.label}
-                  stroke="rgba(255,255,255,0.08)"
-                  strokeWidth="1"
-                  x1="66"
-                  x2="702"
-                  y1={tick.y}
-                  y2={tick.y}
-                />
-              ))}
-              {chart.yTicks.map((tick) => (
-                <text
-                  fill="rgba(255,255,255,0.5)"
-                  fontSize="11"
-                  fontWeight="700"
-                  key={tick.label}
-                  textAnchor="end"
-                  x="58"
-                  y={tick.y + 4}
-                >
-                  {tick.label}
-                </text>
-              ))}
-              {chart.xTicks.map((tick) => (
-                <text
-                  fill="rgba(255,255,255,0.42)"
-                  fontSize="11"
-                  fontWeight="700"
-                  key={`${tick.label}-${tick.x}`}
-                  textAnchor="middle"
-                  x={tick.x}
-                  y="246"
-                >
-                  {tick.label}
-                </text>
-              ))}
-              <path
-                d={chart.path}
-                fill="none"
-                stroke="#579EBF"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="4"
-              />
-              {chart.coordinates.map((point) => (
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  fill="#0B1426"
-                  key={`${point.timestamp}-${point.value}`}
-                  r="4"
-                  stroke="#579EBF"
-                  strokeWidth="2"
-                />
-              ))}
-            </svg>
-          </div>
+          <PerformanceChart
+            ariaLabel="Account performance chart"
+            className="mt-6 h-72 overflow-hidden border-y border-white/10 bg-black/10"
+            gradientId="accountPerformanceFill"
+            points={performancePoints}
+            range={accountRange as PerformanceChartRange}
+          />
         </section>
 
         <section className="py-8">

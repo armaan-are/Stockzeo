@@ -3,6 +3,7 @@ import AddCashButton from "@/components/add-cash-button";
 import AppSidebar from "@/components/app-sidebar";
 import CashOutButton from "@/components/cash-out-button";
 import DashboardMoversCard from "@/components/dashboard-movers-card";
+import PerformanceChart from "@/components/performance-chart";
 import StockSearchBar from "@/components/stock-search-bar";
 import { getCompanyProfile } from "@/lib/market/finnhub";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
@@ -147,94 +148,6 @@ function getHistoryStartDate(range: HistoryRange) {
   }
 
   return date.toISOString().slice(0, 10);
-}
-
-function getChartModel(points: ChartPoint[]) {
-  if (!points.length) {
-    return {
-      fillPath: "",
-      linePath: "",
-      points: [] as { x: number; y: number }[],
-      xTicks: [] as { label: string; x: number }[],
-      yTicks: [] as { label: string; y: number }[],
-    };
-  }
-
-  const width = 720;
-  const height = 240;
-  const left = 72;
-  const right = 18;
-  const top = 20;
-  const bottom = 36;
-  const values = points.map((point) => Number(point.total_value ?? 0));
-  const rawMin = Math.min(...values);
-  const rawMax = Math.max(...values);
-  const domainPadding =
-    rawMax === rawMin
-      ? Math.max(Math.abs(rawMax) * 0.01, 100)
-      : (rawMax - rawMin) * 0.08;
-  const min = rawMin - domainPadding;
-  const max = rawMax + domainPadding;
-  const spread = Math.max(max - min, 1);
-  const usableWidth = width - left - right;
-  const usableHeight = height - top - bottom;
-  const markerCoordinates = points.map((point, index) => {
-    const value = Number(point.total_value ?? 0);
-    const x =
-      points.length === 1
-        ? left + usableWidth / 2
-        : left + (index / (points.length - 1)) * usableWidth;
-    const y = top + (1 - (value - min) / spread) * usableHeight;
-
-    return { x, y };
-  });
-  const lineCoordinates =
-    markerCoordinates.length === 1
-      ? [
-          { x: left, y: markerCoordinates[0].y },
-          { x: width - right, y: markerCoordinates[0].y },
-        ]
-      : markerCoordinates;
-  const linePath = lineCoordinates
-    .map(
-      (point, index) =>
-        `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
-    )
-    .join(" ");
-  const xIndexes = Array.from(
-    new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])
-  );
-  const yValues = [max, min + spread / 2, min];
-
-  return {
-    fillPath: linePath
-      ? `${linePath} L ${lineCoordinates.at(-1)?.x.toFixed(2)} ${height - bottom} L ${lineCoordinates[0].x.toFixed(2)} ${height - bottom} Z`
-      : "",
-    linePath,
-    points: markerCoordinates,
-    xTicks: xIndexes.map((index) => ({
-      label: formatChartTick(points[index].timestamp, points),
-      x: markerCoordinates[index].x,
-    })),
-    yTicks: yValues.map((value) => ({
-      label: formatCurrency(value),
-      y: top + (1 - (value - min) / spread) * usableHeight,
-    })),
-  };
-}
-
-function formatChartTick(timestamp: number, points: ChartPoint[]) {
-  const sameDay = points.every(
-    (point) =>
-      new Date(point.timestamp).toDateString() === new Date(timestamp).toDateString()
-  );
-
-  return new Date(timestamp).toLocaleDateString("en-US", {
-    day: "numeric",
-    hour: sameDay ? "numeric" : undefined,
-    minute: sameDay ? "2-digit" : undefined,
-    month: "short",
-  });
 }
 
 function buildChartPoints({
@@ -502,7 +415,6 @@ export default async function DashboardPage({
     portfolioHistory,
     trades: chartTrades,
   });
-  const chart = getChartModel(chartPoints);
   const firstName = profile?.["First Name"]?.trim();
   const greeting = getGreeting();
   const setupErrors = [
@@ -609,105 +521,15 @@ export default async function DashboardPage({
                   </div>
                 </div>
 
-                <div className="mt-5 h-56 overflow-hidden">
-                  <svg
-                    aria-label="Portfolio balance chart"
-                    className="h-full w-full"
-                    preserveAspectRatio="none"
-                    role="img"
-                    viewBox="0 0 720 240"
-                  >
-                    <defs>
-                      <linearGradient
-                        id="portfolioChartFill"
-                        x1="0"
-                        x2="0"
-                        y1="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="0%"
-                          stopColor="#579EBF"
-                          stopOpacity="0.28"
-                        />
-                        <stop
-                          offset="100%"
-                          stopColor="#579EBF"
-                          stopOpacity="0"
-                        />
-                      </linearGradient>
-                    </defs>
-                    {chart.yTicks.map((tick) => (
-                      <line
-                        key={tick.label}
-                        stroke="rgba(255,255,255,0.08)"
-                        strokeWidth="1"
-                        x1="72"
-                        x2="702"
-                        y1={tick.y}
-                        y2={tick.y}
-                      />
-                    ))}
-                    <line
-                      stroke="rgba(255,255,255,0.12)"
-                      strokeWidth="1"
-                      x1="72"
-                      x2="702"
-                      y1="204"
-                      y2="204"
-                    />
-                    {chart.yTicks.map((tick) => (
-                      <text
-                        fill="rgba(255,255,255,0.48)"
-                        fontSize="11"
-                        fontWeight="700"
-                        key={tick.label}
-                        textAnchor="end"
-                        x="62"
-                        y={tick.y + 4}
-                      >
-                        {tick.label}
-                      </text>
-                    ))}
-                    {chart.xTicks.map((tick) => (
-                      <text
-                        fill="rgba(255,255,255,0.42)"
-                        fontSize="11"
-                        fontWeight="700"
-                        key={`${tick.label}-${tick.x}`}
-                        textAnchor="middle"
-                        x={tick.x}
-                        y="228"
-                      >
-                        {tick.label}
-                      </text>
-                    ))}
-                    {chart.fillPath ? (
-                      <path d={chart.fillPath} fill="url(#portfolioChartFill)" />
-                    ) : null}
-                    {chart.linePath ? (
-                      <path
-                        d={chart.linePath}
-                        fill="none"
-                        stroke="#579EBF"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="4"
-                      />
-                    ) : null}
-                    {chart.points.map((point) => (
-                      <circle
-                        cx={point.x}
-                        cy={point.y}
-                        fill="#0B1426"
-                        key={`${point.x}-${point.y}`}
-                        r="4"
-                        stroke="#579EBF"
-                        strokeWidth="2"
-                      />
-                    ))}
-                  </svg>
-                </div>
+                <PerformanceChart
+                  ariaLabel="Portfolio balance chart"
+                  gradientId="dashboardPerformanceFill"
+                  points={chartPoints.map((point) => ({
+                    timestamp: point.timestamp,
+                    value: point.total_value,
+                  }))}
+                  range={selectedRange}
+                />
               </section>
 
               <section className="py-8">

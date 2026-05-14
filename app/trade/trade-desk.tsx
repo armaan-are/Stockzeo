@@ -72,6 +72,13 @@ type ChallengePortfolioResponse = AccountSnapshot["portfolio"] & {
   starting_cash?: number | null;
 };
 
+type ChartPoint = {
+  close: number;
+  time: number;
+  x: number;
+  y: number;
+};
+
 type ChartRange =
   | "1d"
   | "1w"
@@ -137,6 +144,45 @@ function formatPercent(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
+function formatChartDate(time: number) {
+  return new Date(time * 1000).toLocaleString("en-US", {
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    month: "short",
+    timeZoneName: "short",
+    year: "numeric",
+  });
+}
+
+function formatTickLabel(time: number, range: ChartRange) {
+  const date = new Date(time * 1000);
+
+  if (range === "1d") {
+    return date.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+
+  if (range === "1w") {
+    return date.toLocaleDateString("en-US", {
+      weekday: "short",
+    });
+  }
+
+  if (["1y", "2y", "5y", "10y", "all"].includes(range)) {
+    return date.toLocaleDateString("en-US", {
+      year: "numeric",
+    });
+  }
+
+  return date.toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
 function filterCandles({
   candles,
   customFrom,
@@ -176,12 +222,30 @@ function filterCandles({
   return candles.filter((point) => point.time >= cutoff);
 }
 
-function getChartModel(points: CandlePoint[]) {
+function getTickIndexes(pointCount: number, range: ChartRange) {
+  if (pointCount <= 1) {
+    return [0];
+  }
+
+  const tickCount =
+    range === "1d" || range === "1w"
+      ? 5
+      : range === "all" || range === "10y" || range === "5y"
+        ? 6
+        : 4;
+  const lastIndex = pointCount - 1;
+
+  return Array.from({ length: tickCount }, (_, index) =>
+    Math.round((index / (tickCount - 1)) * lastIndex)
+  ).filter((index, position, indexes) => indexes.indexOf(index) === position);
+}
+
+function getChartModel(points: CandlePoint[], range: ChartRange) {
   if (!points.length) {
     return {
+      coordinates: [] as ChartPoint[],
       fillPath: "",
       linePath: "",
-      volumeBars: [] as { height: number; width: number; x: number; y: number }[],
       xTicks: [] as { label: string; x: number }[],
       yTicks: [] as { label: string; y: number }[],
     };
@@ -189,7 +253,7 @@ function getChartModel(points: CandlePoint[]) {
 
   const width = 720;
   const height = 260;
-  const left = 8;
+  const left = 46;
   const right = 62;
   const top = 18;
   const bottom = 42;
@@ -214,9 +278,7 @@ function getChartModel(points: CandlePoint[]) {
     return { close: point.close, time: point.time, x, y };
   });
   const yValues = [max, min + spread * 0.66, min + spread * 0.33, min];
-  const xIndexes = Array.from(
-    new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])
-  );
+  const xIndexes = getTickIndexes(points.length, range);
   const baseY = height - bottom;
   const linePath = coordinates
     .map(
@@ -227,27 +289,13 @@ function getChartModel(points: CandlePoint[]) {
   const fillPath = linePath
     ? `${linePath} L ${coordinates[coordinates.length - 1].x.toFixed(2)} ${baseY} L ${coordinates[0].x.toFixed(2)} ${baseY} Z`
     : "";
-  const maxVolume = Math.max(...points.map((point) => point.volume || 0), 1);
-  const barWidth = Math.max(1.5, usableWidth / Math.max(points.length, 1) - 1);
-  const volumeBars = points.map((point, index) => {
-    const height = Math.max(3, ((point.volume || 0) / maxVolume) * 24);
-    return {
-      height,
-      width: barWidth,
-      x: coordinates[index].x - barWidth / 2,
-      y: baseY + 9 - height,
-    };
-  });
 
   return {
+    coordinates,
     fillPath,
     linePath,
-    volumeBars,
     xTicks: xIndexes.map((index) => ({
-      label: new Date(points[index].time * 1000).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-      }),
+      label: formatTickLabel(points[index].time, range),
       x: coordinates[index].x,
     })),
     yTicks: yValues.map((value) => ({
@@ -255,6 +303,18 @@ function getChartModel(points: CandlePoint[]) {
       y: top + (1 - (value - min) / spread) * usableHeight,
     })),
   };
+}
+
+function getTickAnchor(index: number, total: number) {
+  if (index === 0) {
+    return "start";
+  }
+
+  if (index === total - 1) {
+    return "end";
+  }
+
+  return "middle";
 }
 
 export default function TradeDesk({
@@ -282,6 +342,7 @@ export default function TradeDesk({
   const [customTo, setCustomTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [message, setMessage] = useState("");
   const [isChartLoading, setIsChartLoading] = useState(false);
+  const [hoveredPoint, setHoveredPoint] = useState<ChartPoint | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const holding = account.holdings.find(
@@ -299,7 +360,10 @@ export default function TradeDesk({
       }),
     [chartRange, customFrom, customTo, details?.candles]
   );
-  const chart = useMemo(() => getChartModel(visibleCandles), [visibleCandles]);
+  const chart = useMemo(
+    () => getChartModel(visibleCandles, chartRange),
+    [chartRange, visibleCandles]
+  );
   const quantityNumber = Number(quantity);
   const dollarAmountNumber = Number(dollarAmount);
   const estimatedTotal =
@@ -323,13 +387,23 @@ export default function TradeDesk({
     async function loadDetails() {
       setMessage("");
       setIsChartLoading(true);
+      setHoveredPoint(null);
+      setDetails((current) =>
+        current
+          ? {
+              ...current,
+              candles: [],
+            }
+          : current
+      );
       const params = new URLSearchParams({ range: chartRange });
       if (chartRange === "custom") {
         params.set("from", customFrom);
         params.set("to", customTo);
       }
       const response = await fetch(
-        `/api/market/stocks/${selectedSymbol}?${params.toString()}`
+        `/api/market/stocks/${selectedSymbol}?${params.toString()}`,
+        { cache: "no-store" }
       );
       const data = (await response.json()) as StockDetails & ApiFailure;
 
@@ -350,6 +424,21 @@ export default function TradeDesk({
       ignore = true;
     };
   }, [chartRange, customFrom, customTo, selectedSymbol]);
+
+  function handleChartPointerMove(event: React.PointerEvent<SVGSVGElement>) {
+    if (!chart.coordinates.length) {
+      setHoveredPoint(null);
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const viewBoxX = ((event.clientX - rect.left) / rect.width) * 720;
+    const nearest = chart.coordinates.reduce((best, point) =>
+      Math.abs(point.x - viewBoxX) < Math.abs(best.x - viewBoxX) ? point : best
+    );
+
+    setHoveredPoint(nearest);
+  }
 
   function runTrade() {
     startTransition(async () => {
@@ -493,6 +582,8 @@ export default function TradeDesk({
             <svg
               aria-label={`${selectedSymbol} historical price chart`}
               className="h-full w-full"
+              onPointerLeave={() => setHoveredPoint(null)}
+              onPointerMove={handleChartPointerMove}
               preserveAspectRatio="none"
               role="img"
               key={`${selectedSymbol}-${chartRange}-${customFrom}-${customTo}-${visibleCandles.length}`}
@@ -510,7 +601,7 @@ export default function TradeDesk({
                   key={tick.label}
                   stroke="rgba(255,255,255,0.09)"
                   strokeWidth="1"
-                  x1="8"
+                  x1="46"
                   x2="658"
                   y1={tick.y}
                   y2={tick.y}
@@ -530,7 +621,7 @@ export default function TradeDesk({
               <line
                 stroke="rgba(255,255,255,0.22)"
                 strokeWidth="1"
-                x1="8"
+                x1="46"
                 x2="658"
                 y1="218"
                 y2="218"
@@ -538,17 +629,6 @@ export default function TradeDesk({
               {chart.fillPath ? (
                 <path d={chart.fillPath} fill="url(#price-fill)" />
               ) : null}
-              {chart.volumeBars.map((bar, index) => (
-                <rect
-                  fill="rgba(255,255,255,0.28)"
-                  height={bar.height}
-                  key={`volume-${index}-${bar.x}`}
-                  rx="1"
-                  width={bar.width}
-                  x={bar.x}
-                  y={bar.y}
-                />
-              ))}
               {chart.yTicks.map((tick) => (
                 <text
                   fill="rgba(255,255,255,0.55)"
@@ -562,13 +642,13 @@ export default function TradeDesk({
                   {tick.label}
                 </text>
               ))}
-              {chart.xTicks.map((tick) => (
+              {chart.xTicks.map((tick, index) => (
                 <text
                   fill="rgba(255,255,255,0.5)"
                   fontSize="11"
                   fontWeight="700"
                   key={`${tick.label}-${tick.x}`}
-                  textAnchor="middle"
+                  textAnchor={getTickAnchor(index, chart.xTicks.length)}
                   x={tick.x}
                   y="250"
                 >
@@ -584,6 +664,46 @@ export default function TradeDesk({
                   strokeLinejoin="round"
                   strokeWidth="3.5"
                 />
+              ) : null}
+              {hoveredPoint ? (
+                <>
+                  <line
+                    stroke="rgba(34,197,94,0.52)"
+                    strokeWidth="1"
+                    x1={hoveredPoint.x}
+                    x2={hoveredPoint.x}
+                    y1="18"
+                    y2="218"
+                  />
+                  <circle
+                    cx={hoveredPoint.x}
+                    cy={hoveredPoint.y}
+                    fill="#0B1426"
+                    r="6"
+                    stroke="#22c55e"
+                    strokeWidth="3"
+                  />
+                  <text
+                    fill="rgba(255,255,255,0.88)"
+                    fontSize="12"
+                    fontWeight="800"
+                    textAnchor="middle"
+                    x={Math.min(620, Math.max(92, hoveredPoint.x))}
+                    y="34"
+                  >
+                    {formatChartDate(hoveredPoint.time)}
+                  </text>
+                  <text
+                    fill="#22c55e"
+                    fontSize="13"
+                    fontWeight="900"
+                    textAnchor="middle"
+                    x={Math.min(620, Math.max(92, hoveredPoint.x))}
+                    y="52"
+                  >
+                    {formatCurrency(hoveredPoint.close)}
+                  </text>
+                </>
               ) : null}
             </svg>
           </div>

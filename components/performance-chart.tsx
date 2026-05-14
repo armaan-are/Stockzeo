@@ -1,0 +1,328 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+export type PerformanceChartPoint = {
+  timestamp: number;
+  value: number;
+};
+
+export type PerformanceChartRange =
+  | "1d"
+  | "1w"
+  | "1m"
+  | "3m"
+  | "6m"
+  | "ytd"
+  | "1y"
+  | "2y"
+  | "5y"
+  | "10y"
+  | "all"
+  | "custom";
+
+type ChartPoint = PerformanceChartPoint & {
+  x: number;
+  y: number;
+};
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-US", {
+    currency: "USD",
+    maximumFractionDigits: 2,
+    style: "currency",
+  }).format(value);
+}
+
+function formatHoverDate(timestamp: number) {
+  return new Date(timestamp).toLocaleString("en-US", {
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    month: "short",
+    timeZoneName: "short",
+    year: "numeric",
+  });
+}
+
+function formatTickLabel(timestamp: number, range: PerformanceChartRange) {
+  const date = new Date(timestamp);
+
+  if (range === "1d") {
+    return date.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+
+  if (range === "1w") {
+    return date.toLocaleDateString("en-US", {
+      weekday: "short",
+    });
+  }
+
+  if (["1y", "2y", "5y", "10y", "all"].includes(range)) {
+    return date.toLocaleDateString("en-US", {
+      year: "numeric",
+    });
+  }
+
+  return date.toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+function getTickIndexes(pointCount: number, range: PerformanceChartRange) {
+  if (pointCount <= 1) {
+    return [0];
+  }
+
+  const tickCount =
+    range === "1d" || range === "1w"
+      ? 5
+      : range === "all" || range === "10y" || range === "5y"
+        ? 6
+        : 4;
+  const lastIndex = pointCount - 1;
+
+  return Array.from({ length: tickCount }, (_, index) =>
+    Math.round((index / (tickCount - 1)) * lastIndex)
+  ).filter((index, position, indexes) => indexes.indexOf(index) === position);
+}
+
+function getChartModel(points: PerformanceChartPoint[], range: PerformanceChartRange) {
+  if (!points.length) {
+    return {
+      coordinates: [] as ChartPoint[],
+      fillPath: "",
+      linePath: "",
+      xTicks: [] as { label: string; x: number }[],
+      yTicks: [] as { label: string; y: number }[],
+    };
+  }
+
+  const width = 720;
+  const height = 260;
+  const left = 46;
+  const right = 62;
+  const top = 18;
+  const bottom = 42;
+  const sortedPoints = [...points].sort((left, right) => left.timestamp - right.timestamp);
+  const values = sortedPoints.map((point) => point.value);
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  const rawSpread = Math.max(rawMax - rawMin, Math.abs(rawMax) * 0.012, 100);
+  const min = rawMin - rawSpread * 0.12;
+  const max = rawMax + rawSpread * 0.12;
+  const spread = Math.max(max - min, 1);
+  const usableWidth = width - left - right;
+  const usableHeight = height - top - bottom;
+  const coordinates = sortedPoints.map((point, index) => {
+    const x =
+      sortedPoints.length === 1
+        ? left + usableWidth / 2
+        : left + (index / (sortedPoints.length - 1)) * usableWidth;
+    const y = top + (1 - (point.value - min) / spread) * usableHeight;
+
+    return { ...point, x, y };
+  });
+  const baseY = height - bottom;
+  const linePath = coordinates
+    .map(
+      (point, index) =>
+        `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
+    )
+    .join(" ");
+  const fillPath = linePath
+    ? `${linePath} L ${coordinates[coordinates.length - 1].x.toFixed(2)} ${baseY} L ${coordinates[0].x.toFixed(2)} ${baseY} Z`
+    : "";
+  const yValues = [max, min + spread * 0.66, min + spread * 0.33, min];
+
+  return {
+    coordinates,
+    fillPath,
+    linePath,
+    xTicks: getTickIndexes(sortedPoints.length, range).map((index) => ({
+      label: formatTickLabel(sortedPoints[index].timestamp, range),
+      x: coordinates[index].x,
+    })),
+    yTicks: yValues.map((value) => ({
+      label: formatCurrency(value),
+      y: top + (1 - (value - min) / spread) * usableHeight,
+    })),
+  };
+}
+
+function getTickAnchor(index: number, total: number) {
+  if (index === 0) {
+    return "start";
+  }
+
+  if (index === total - 1) {
+    return "end";
+  }
+
+  return "middle";
+}
+
+export default function PerformanceChart({
+  ariaLabel,
+  className = "mt-5 h-56 overflow-hidden",
+  gradientId,
+  points,
+  range,
+}: {
+  ariaLabel: string;
+  className?: string;
+  gradientId: string;
+  points: PerformanceChartPoint[];
+  range: PerformanceChartRange;
+}) {
+  const [hoveredPoint, setHoveredPoint] = useState<ChartPoint | null>(null);
+  const chart = useMemo(() => getChartModel(points, range), [points, range]);
+
+  function handlePointerMove(event: React.PointerEvent<SVGSVGElement>) {
+    if (!chart.coordinates.length) {
+      setHoveredPoint(null);
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const viewBoxX = ((event.clientX - rect.left) / rect.width) * 720;
+    const nearest = chart.coordinates.reduce((best, point) =>
+      Math.abs(point.x - viewBoxX) < Math.abs(best.x - viewBoxX) ? point : best
+    );
+
+    setHoveredPoint(nearest);
+  }
+
+  return (
+    <div className={className}>
+      <svg
+        aria-label={ariaLabel}
+        className="h-full w-full"
+        onPointerLeave={() => setHoveredPoint(null)}
+        onPointerMove={handlePointerMove}
+        preserveAspectRatio="none"
+        role="img"
+        viewBox="0 0 720 260"
+      >
+        <defs>
+          <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#579EBF" stopOpacity="0.34" />
+            <stop offset="70%" stopColor="#579EBF" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#579EBF" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {chart.yTicks.map((tick) => (
+          <line
+            key={tick.label}
+            stroke="rgba(255,255,255,0.09)"
+            strokeWidth="1"
+            x1="46"
+            x2="658"
+            y1={tick.y}
+            y2={tick.y}
+          />
+        ))}
+        {chart.xTicks.map((tick) => (
+          <line
+            key={`grid-${tick.label}-${tick.x}`}
+            stroke="rgba(255,255,255,0.07)"
+            strokeWidth="1"
+            x1={tick.x}
+            x2={tick.x}
+            y1="18"
+            y2="218"
+          />
+        ))}
+        <line
+          stroke="rgba(255,255,255,0.22)"
+          strokeWidth="1"
+          x1="46"
+          x2="658"
+          y1="218"
+          y2="218"
+        />
+        {chart.fillPath ? <path d={chart.fillPath} fill={`url(#${gradientId})`} /> : null}
+        {chart.yTicks.map((tick) => (
+          <text
+            fill="rgba(255,255,255,0.55)"
+            fontSize="11"
+            fontWeight="700"
+            key={tick.label}
+            textAnchor="end"
+            x="710"
+            y={tick.y + 4}
+          >
+            {tick.label}
+          </text>
+        ))}
+        {chart.xTicks.map((tick, index) => (
+          <text
+            fill="rgba(255,255,255,0.5)"
+            fontSize="11"
+            fontWeight="700"
+            key={`${tick.label}-${tick.x}`}
+            textAnchor={getTickAnchor(index, chart.xTicks.length)}
+            x={tick.x}
+            y="250"
+          >
+            {tick.label}
+          </text>
+        ))}
+        {chart.linePath ? (
+          <path
+            d={chart.linePath}
+            fill="none"
+            stroke="#579EBF"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="3.5"
+          />
+        ) : null}
+        {hoveredPoint ? (
+          <>
+            <line
+              stroke="rgba(87,158,191,0.52)"
+              strokeWidth="1"
+              x1={hoveredPoint.x}
+              x2={hoveredPoint.x}
+              y1="18"
+              y2="218"
+            />
+            <circle
+              cx={hoveredPoint.x}
+              cy={hoveredPoint.y}
+              fill="#0B1426"
+              r="6"
+              stroke="#579EBF"
+              strokeWidth="3"
+            />
+            <text
+              fill="rgba(255,255,255,0.88)"
+              fontSize="12"
+              fontWeight="800"
+              textAnchor="middle"
+              x={Math.min(620, Math.max(92, hoveredPoint.x))}
+              y="34"
+            >
+              {formatHoverDate(hoveredPoint.timestamp)}
+            </text>
+            <text
+              fill="#579EBF"
+              fontSize="13"
+              fontWeight="900"
+              textAnchor="middle"
+              x={Math.min(620, Math.max(92, hoveredPoint.x))}
+              y="52"
+            >
+              {formatCurrency(hoveredPoint.value)}
+            </text>
+          </>
+        ) : null}
+      </svg>
+    </div>
+  );
+}

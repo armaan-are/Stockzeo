@@ -42,7 +42,7 @@ export default async function PortfolioPage() {
         .select("recorded_on,total_value,cash_balance")
         .eq("user_id", user.id)
         .order("recorded_on", { ascending: true })
-        .limit(180),
+        .limit(1000),
       supabase
         .from("friendships")
         .select("id,requester_id,addressee_id,status,created_at,updated_at")
