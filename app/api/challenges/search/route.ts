@@ -1,4 +1,5 @@
 import { apiError, apiOk } from "@/lib/api/responses";
+import { sanitizeSearchTerm } from "@/lib/security/request";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -25,12 +26,18 @@ export async function GET(request: Request) {
       return apiError("You must be signed in to search challenges.", 401);
     }
 
+    const cleanQuery = sanitizeSearchTerm(query);
+
+    if (cleanQuery.length < 2) {
+      return apiOk({ results: [] });
+    }
+
     const { data, error } = await supabase
       .from("challenge_definitions")
       .select("id,slug,title,subtitle,description,starting_cash,ends_at,is_active")
       .eq("is_active", true)
       .or(
-        `title.ilike.%${query.replaceAll(",", " ")}%,subtitle.ilike.%${query.replaceAll(",", " ")}%,description.ilike.%${query.replaceAll(",", " ")}%`
+        `title.ilike.%${cleanQuery}%,subtitle.ilike.%${cleanQuery}%,description.ilike.%${cleanQuery}%`
       )
       .order("created_at", { ascending: false })
       .limit(8);

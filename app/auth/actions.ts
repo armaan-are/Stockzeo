@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { getPasswordValidationMessage } from "@/lib/security/password";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -21,7 +22,7 @@ function getAge(formData: FormData) {
 }
 
 async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) {
-  const starterCashBalance = 500;
+  const starterCashBalance = 100000;
 
   const { data, error } = await supabase
     .from("portfolios")
@@ -182,10 +183,16 @@ export async function signup(
   const email = getField(formData, "email");
   const password = getField(formData, "password");
   const age = getAge(formData);
-  const role = getField(formData, "role") || "user";
+  const role = "user";
 
   if (!firstName || !lastName || !email || !password || !age) {
     return { message: "All signup fields are required." };
+  }
+
+  const passwordValidationMessage = getPasswordValidationMessage(password);
+
+  if (passwordValidationMessage) {
+    return { message: `${passwordValidationMessage}.` };
   }
 
   if (!hasSupabaseConfig()) {

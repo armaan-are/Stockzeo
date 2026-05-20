@@ -1,5 +1,6 @@
 import { apiError, apiOk } from "@/lib/api/responses";
 import { getStockQuote, getCompanyProfile } from "@/lib/market/finnhub";
+import { assertSameOrigin } from "@/lib/security/request";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import {
   AccountHolding,
@@ -24,6 +25,8 @@ type TradeRequest = {
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+
     if (!hasSupabaseConfig()) {
       throw new Error("Add your Supabase URL and anon key to .env.local.");
     }

@@ -1,7 +1,49 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  async headers() {
+    const isDevelopment = process.env.NODE_ENV !== "production";
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+      ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin
+      : "";
+    const connectSources = ["'self'", "https://finnhub.io", "https://query1.finance.yahoo.com"];
+
+    if (supabaseUrl) {
+      connectSources.push(supabaseUrl);
+    }
+
+    const csp = [
+      "default-src 'self'",
+      "base-uri 'self'",
+      `connect-src ${connectSources.join(" ")}`,
+      "font-src 'self' https://fonts.gstatic.com",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      "img-src 'self' data: blob: https:",
+      "object-src 'none'",
+      `script-src 'self' 'unsafe-inline'${
+        isDevelopment ? " 'unsafe-eval'" : ""
+      }`,
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    ].join("; ");
+
+    return [
+      {
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=()",
+          },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+        source: "/(.*)",
+      },
+    ];
+  },
 };
 
 export default nextConfig;

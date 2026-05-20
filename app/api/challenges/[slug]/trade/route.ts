@@ -4,6 +4,7 @@ import {
   getChallengeBySlug,
   getChallengeSnapshot,
 } from "@/lib/challenges/account";
+import { assertSameOrigin } from "@/lib/security/request";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 
@@ -22,6 +23,8 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
+    assertSameOrigin(request);
+
     if (!hasSupabaseConfig()) {
       throw new Error("Add your Supabase URL and anon key to .env.local.");
     }

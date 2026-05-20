@@ -1,4 +1,5 @@
 import { apiError, apiOk } from "@/lib/api/responses";
+import { assertSameOrigin, isUuid } from "@/lib/security/request";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 
@@ -6,6 +7,8 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+
     if (!hasSupabaseConfig()) {
       throw new Error("Add your Supabase URL and anon key to .env.local.");
     }
@@ -14,7 +17,7 @@ export async function POST(request: Request) {
     const targetUserId =
       typeof body.targetUserId === "string" ? body.targetUserId : "";
 
-    if (!targetUserId) {
+    if (!isUuid(targetUserId)) {
       throw new Error("Choose a trader to add.");
     }
 

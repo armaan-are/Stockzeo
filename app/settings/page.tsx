@@ -1,5 +1,6 @@
 import AppSidebar from "@/components/app-sidebar";
 import { logout } from "@/app/auth/actions";
+import SettingsDashboard from "@/app/settings/settings-dashboard";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
@@ -19,24 +20,39 @@ export default async function SettingsPage() {
     redirect("/login");
   }
 
+  const [profileResult, holdingsResult, tradesResult, watchlistResult] =
+    await Promise.all([
+      supabase
+        .from("users")
+        .select('"First Name","Last Name",email,age,role')
+        .eq("auth_user_id", user.id)
+        .maybeSingle(),
+      supabase.from("holdings").select("id").eq("user_id", user.id),
+      supabase.from("trades").select("id").eq("user_id", user.id),
+      supabase.from("watchlist_items").select("id").eq("user_id", user.id),
+    ]);
+  const setupErrors = [
+    profileResult.error?.message,
+    holdingsResult.error?.message,
+    tradesResult.error?.message,
+    watchlistResult.error?.message,
+  ].filter(Boolean);
+
   return (
-    <main className="min-h-screen bg-[#0B1426] text-white">
+    <main className="min-h-screen bg-[#0B1426] text-white font-bold">
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="settings" />
 
         <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
-          <header className="flex items-center justify-between gap-4">
+          <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-300">
-                Settings
-              </p>
-              <h1 className="mt-2 text-4xl font-semibold tracking-tight">
+              <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
                 Account settings
               </h1>
             </div>
             <form action={logout}>
               <button
-                className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/10"
+                className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 transition hover:bg-white/10"
                 type="submit"
               >
                 Logout
@@ -44,13 +60,31 @@ export default async function SettingsPage() {
             </form>
           </header>
 
-          <section className="mt-10 max-w-3xl">
-            <p className="text-lg text-zinc-300">
-              This is the starting point for user settings and account controls.
-              The navigation now stays identical here and across the rest of the
-              authenticated app.
-            </p>
-          </section>
+          {setupErrors.length ? (
+            <section className="mt-10 max-w-3xl rounded-2xl border border-yellow-400/20 bg-yellow-400/10 p-5">
+              <p className="text-lg font-black text-yellow-100">
+                Settings data is not fully ready.
+              </p>
+              <p className="mt-3 text-sm font-semibold leading-6 text-yellow-100/80">
+                Check the Supabase schema and RLS policies for user-scoped app
+                tables.
+              </p>
+              <p className="mt-4 text-xs font-bold text-yellow-100/70">
+                {setupErrors.join(" ")}
+              </p>
+            </section>
+          ) : (
+            <SettingsDashboard
+              accountCreatedAt={user.created_at ?? null}
+              holdingsCount={holdingsResult.data?.length ?? 0}
+              identitiesCount={user.identities?.length ?? 0}
+              lastSignInAt={user.last_sign_in_at ?? null}
+              profile={profileResult.data}
+              tradesCount={tradesResult.data?.length ?? 0}
+              userEmail={user.email ?? profileResult.data?.email ?? ""}
+              watchlistCount={watchlistResult.data?.length ?? 0}
+            />
+          )}
         </div>
       </div>
     </main>

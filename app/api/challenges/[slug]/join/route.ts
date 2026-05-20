@@ -5,15 +5,18 @@ import {
   joinChallenge,
 } from "@/lib/challenges/account";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { assertSameOrigin } from "@/lib/security/request";
 import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
+    assertSameOrigin(request);
+
     if (!hasSupabaseConfig()) {
       throw new Error("Add your Supabase URL and anon key to .env.local.");
     }

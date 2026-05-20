@@ -1,4 +1,5 @@
 import { apiError, apiOk } from "@/lib/api/responses";
+import { sanitizeSearchTerm } from "@/lib/security/request";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,12 @@ export async function GET(request: Request) {
       return apiError("You must be signed in to find friends.", 401);
     }
 
-    const cleanQuery = query.replaceAll(",", " ");
+    const cleanQuery = sanitizeSearchTerm(query);
+
+    if (cleanQuery.length < 2) {
+      return apiOk({ results: [] });
+    }
+
     const { data, error } = await supabase
       .from("friend_profiles")
       .select('auth_user_id,email,"First Name","Last Name"')

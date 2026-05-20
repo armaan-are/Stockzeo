@@ -1,4 +1,5 @@
 import { apiError, apiOk } from "@/lib/api/responses";
+import { assertSameOrigin } from "@/lib/security/request";
 import {
   getAccountSnapshot,
   toMoney,
@@ -26,6 +27,8 @@ export async function POST(request: Request) {
   const acceptsHtml = request.headers.get("accept")?.includes("text/html");
 
   try {
+    assertSameOrigin(request);
+
     if (!hasSupabaseConfig()) {
       throw new Error("Add your Supabase URL and anon key to .env.local.");
     }

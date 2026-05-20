@@ -1,6 +1,7 @@
 "use client";
 
 import { login, signInWithProvider, signup } from "@/app/auth/actions";
+import PasswordRequirements from "@/components/password-requirements";
 import challengesIcon from "@/images/icons/challenges_icon.png";
 import homeDeviceMockup from "@/images/home-device-mockup.png";
 import portfolioIcon from "@/images/icons/portfolio_icon.png";
@@ -8,6 +9,7 @@ import tradeIcon from "@/images/icons/trade_icon.png";
 import logo from "@/images/logo.png";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
+import { getPasswordValidationMessage } from "@/lib/security/password";
 import { useActionState, useMemo, useState } from "react";
 
 const initialState = {
@@ -49,11 +51,9 @@ function cn(...values: Array<string | false | null | undefined>) {
 function ProviderButton({
   label,
   provider,
-  mark,
 }: {
   label: string;
   provider: "google" | "apple";
-  mark: string;
 }) {
   return (
     <form action={signInWithProvider}>
@@ -62,23 +62,60 @@ function ProviderButton({
         className="flex w-full items-center justify-center gap-3 rounded-md border border-white/12 bg-white px-4 py-3 text-sm font-extrabold text-[#142018] shadow-[0_1px_0_rgba(20,32,24,0.08)] transition hover:bg-[#f2f5ef]"
         type="submit"
       >
-        <span className="grid h-6 w-6 place-items-center rounded-full border border-[#d8ded8] bg-[#f7f8f3] text-xs text-[#142018]">
-          {mark}
-        </span>
+        {provider === "google" ? <GoogleLogo /> : <AppleLogo />}
         {label}
       </button>
     </form>
   );
 }
 
+function GoogleLogo() {
+  return (
+    <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24">
+      <path
+        d="M21.8 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.5a4.7 4.7 0 0 1-2 3.1V20h3.3c1.9-1.8 3-4.4 3-7.8Z"
+        fill="#4285F4"
+      />
+      <path
+        d="M12 22c2.7 0 5-0.9 6.7-2.5l-3.3-2.6c-.9.6-2.1 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3v2.7A10 10 0 0 0 12 22Z"
+        fill="#34A853"
+      />
+      <path
+        d="M6.4 13.8a6 6 0 0 1 0-3.6V7.5H3a10 10 0 0 0 0 9l3.4-2.7Z"
+        fill="#FBBC05"
+      />
+      <path
+        d="M12 6.1c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.7 9.7 0 0 0 12 2a10 10 0 0 0-9 5.5l3.4 2.7C7.2 7.9 9.4 6.1 12 6.1Z"
+        fill="#EA4335"
+      />
+    </svg>
+  );
+}
+
+function AppleLogo() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-5 w-5 text-black"
+      fill="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path d="M16.4 2.2c0 1.1-.4 2.1-1.2 2.9-.8.9-1.8 1.4-2.8 1.3-.1-1.1.4-2.2 1.1-3 .8-.8 2-1.4 2.9-1.2Zm3.5 15.8c-.5 1.1-.8 1.6-1.5 2.5-1 1.3-2.3 2.9-4 2.9-1.5 0-1.9-.9-3.9-.9s-2.5.9-3.9.9c-1.7.1-3-1.4-4-2.8C.1 17.2-.2 11.4 1.4 8.7c1.1-1.9 2.9-3 4.6-3 1.8 0 2.9 1 3.9 1s2.5-1.2 4.2-1c.7 0 2.7.3 4 2.2-.1.1-2.4 1.4-2.4 4.2 0 3.3 2.9 4.4 3 4.4-.1.1-.5 1.4-.8 1.5Z" />
+    </svg>
+  );
+}
+
 export default function PublicAuthLanding({
   authError,
   initialMode = "login",
+  statusMessage,
 }: {
   authError?: string;
   initialMode?: "login" | "signup";
+  statusMessage?: string;
 }) {
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
+  const [signupPassword, setSignupPassword] = useState("");
   const [loginState, loginAction, loginPending] = useActionState(
     login,
     initialState
@@ -90,6 +127,7 @@ export default function PublicAuthLanding({
 
   const isLogin = mode === "login";
   const isPending = isLogin ? loginPending : signupPending;
+  const isSignupPasswordReady = !getPasswordValidationMessage(signupPassword);
   const message = authError || (isLogin ? loginState.message : signupState.message);
   const action = isLogin ? loginAction : signupAction;
   const title = useMemo(
@@ -174,8 +212,8 @@ export default function PublicAuthLanding({
             </div>
 
             <div className="mt-5 grid grid-cols-2 gap-3">
-              <ProviderButton label="Google" mark="G" provider="google" />
-              <ProviderButton label="Apple" mark="A" provider="apple" />
+              <ProviderButton label="Google" provider="google" />
+              <ProviderButton label="Apple" provider="apple" />
             </div>
 
             <div className="my-5 flex items-center gap-3">
@@ -266,10 +304,12 @@ export default function PublicAuthLanding({
                       <input
                         className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
                         id="signup-password"
-                        minLength={6}
+                        minLength={10}
                         name="password"
+                        onChange={(event) => setSignupPassword(event.target.value)}
                         required
                         type="password"
+                        value={signupPassword}
                       />
                     </div>
                     <div>
@@ -286,6 +326,7 @@ export default function PublicAuthLanding({
                       />
                     </div>
                   </div>
+                  <PasswordRequirements password={signupPassword} />
                 </>
               )}
 
@@ -295,9 +336,15 @@ export default function PublicAuthLanding({
                 </p>
               ) : null}
 
+              {statusMessage ? (
+                <p className="rounded-md border border-emerald-300/30 bg-emerald-300/12 px-4 py-3 text-sm font-bold text-emerald-100">
+                  {statusMessage}
+                </p>
+              ) : null}
+
               <button
                 className="w-full rounded-md bg-[#20c997] px-4 py-3.5 text-base font-extrabold text-[#07130f] shadow-[0_12px_24px_rgba(32,201,151,0.18)] transition hover:bg-[#35d7a8] disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={isPending}
+                disabled={isPending || (!isLogin && !isSignupPasswordReady)}
                 type="submit"
               >
                 {isPending

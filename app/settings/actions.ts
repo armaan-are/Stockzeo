@@ -1,0 +1,207 @@
+"use server";
+
+import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { getPasswordValidationMessage } from "@/lib/security/password";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+
+export type SettingsActionState = {
+  message?: string;
+  status?: "error" | "success";
+};
+
+function getField(formData: FormData, key: string) {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function cleanName(value: string) {
+  return value.replace(/\s+/g, " ").slice(0, 80);
+}
+
+function cleanAge(value: string) {
+  const age = Number(value);
+
+  return Number.isInteger(age) && age >= 13 && age <= 120 ? age : null;
+}
+
+async function getAuthenticatedUser() {
+  if (!hasSupabaseConfig()) {
+    throw new Error("Add your Supabase URL and anon key to .env.local.");
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("You must be signed in to update settings.");
+  }
+
+  return { supabase, user };
+}
+
+export async function updateProfile(
+  _state: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  try {
+    const firstName = cleanName(getField(formData, "firstName"));
+    const lastName = cleanName(getField(formData, "lastName"));
+    const age = cleanAge(getField(formData, "age"));
+
+    if (!firstName || !lastName || !age) {
+      return {
+        message: "Enter your first name, last name, and an age between 13 and 120.",
+        status: "error",
+      };
+    }
+
+    const { supabase, user } = await getAuthenticatedUser();
+    const { error: profileError } = await supabase.from("users").upsert(
+      {
+        auth_user_id: user.id,
+        "First Name": firstName,
+        "Last Name": lastName,
+        age,
+        email: user.email ?? "",
+        role: "user",
+      },
+      { onConflict: "auth_user_id" }
+    );
+
+    if (profileError) {
+      throw new Error(profileError.message);
+    }
+
+    const { error: metadataError } = await supabase.auth.updateUser({
+      data: {
+        age,
+        first_name: firstName,
+        full_name: `${firstName} ${lastName}`,
+        last_name: lastName,
+        role: "user",
+      },
+    });
+
+    if (metadataError) {
+      throw new Error(metadataError.message);
+    }
+
+    revalidatePath("/settings");
+    revalidatePath("/dashboard");
+    revalidatePath("/account");
+
+    return { message: "Profile updated.", status: "success" };
+  } catch (error) {
+    return {
+      message: error instanceof Error ? error.message : "Unable to update profile.",
+      status: "error",
+    };
+  }
+}
+
+export async function updateEmail(
+  _state: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  try {
+    const email = getField(formData, "email").toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { message: "Enter a valid email address.", status: "error" };
+    }
+
+    const { supabase, user } = await getAuthenticatedUser();
+
+    if (email === user.email?.toLowerCase()) {
+      return { message: "That email is already on your account.", status: "success" };
+    }
+
+    const { error } = await supabase.auth.updateUser({ email });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return {
+      message: "Check your inbox to confirm the new email address.",
+      status: "success",
+    };
+  } catch (error) {
+    return {
+      message: error instanceof Error ? error.message : "Unable to update email.",
+      status: "error",
+    };
+  }
+}
+
+export async function updatePassword(
+  _state: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  try {
+    const password = getField(formData, "password");
+    const confirmPassword = getField(formData, "confirmPassword");
+    const validationMessage = getPasswordValidationMessage(
+      password,
+      confirmPassword
+    );
+
+    if (validationMessage) {
+      return { message: `${validationMessage}.`, status: "error" };
+    }
+
+    const { supabase } = await getAuthenticatedUser();
+    const { error } = await supabase.auth.updateUser({ password });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return { message: "Password updated.", status: "success" };
+  } catch (error) {
+    return {
+      message: error instanceof Error ? error.message : "Unable to update password.",
+      status: "error",
+    };
+  }
+}
+
+export async function sendPasswordReset(
+  _state: SettingsActionState,
+  _formData: FormData
+): Promise<SettingsActionState> {
+  void _state;
+  void _formData;
+
+  try {
+    const { supabase, user } = await getAuthenticatedUser();
+
+    if (!user.email) {
+      return { message: "No email is attached to this account.", status: "error" };
+    }
+
+    const requestHeaders = await headers();
+    const origin =
+      requestHeaders.get("origin") ??
+      process.env.NEXT_PUBLIC_SITE_URL ??
+      "http://localhost:3000";
+    const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
+      redirectTo: `${new URL(origin).origin}/auth/callback?next=/reset-password`,
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return { message: "Password reset email sent.", status: "success" };
+  } catch (error) {
+    return {
+      message:
+        error instanceof Error ? error.message : "Unable to send password reset.",
+      status: "error",
+    };
+  }
+}

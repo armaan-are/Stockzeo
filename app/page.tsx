@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function Home({
   searchParams,
 }: {
-  searchParams?: Promise<{ authError?: string; mode?: string }>;
+  searchParams?: Promise<{ authError?: string; authStatus?: string; mode?: string }>;
 }) {
   if (hasSupabaseConfig()) {
     const supabase = await createClient();
@@ -26,6 +26,16 @@ export default async function Home({
     resolvedSearchParams?.authError === "missing-config"
       ? "Add your Supabase URL and anon key to .env.local."
       : resolvedSearchParams?.authError;
+  const statusMessage =
+    resolvedSearchParams?.authStatus === "password-updated"
+      ? "Password updated. Sign in with your new password."
+      : undefined;
 
-  return <PublicAuthLanding authError={authError} initialMode={mode} />;
+  return (
+    <PublicAuthLanding
+      authError={authError}
+      initialMode={mode}
+      statusMessage={statusMessage}
+    />
+  );
 }
