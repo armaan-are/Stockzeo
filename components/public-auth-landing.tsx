@@ -38,10 +38,29 @@ const featureCards: Array<{
   },
 ];
 
-const screenshotSlots = [
-  "Dashboard screenshot",
-  "Stock detail screenshot",
-  "Mobile trade ticket",
+const workflowSections = [
+  {
+    eyebrow: "Trade desk",
+    title: "Paper orders with server-checked quotes.",
+    body: "Stockzeo executes MVP market orders only after the backend fetches the current quote, validates cash or share ownership, and writes the transaction history.",
+  },
+  {
+    eyebrow: "Portfolio",
+    title: "Cash, holdings, gains, and history stay together.",
+    body: "The dashboard keeps buying power, securities value, realized gains, unrealized gains, watchlists, and recent trades close without turning the app into a dense terminal.",
+  },
+  {
+    eyebrow: "Challenges",
+    title: "Separate bankrolls for focused practice.",
+    body: "Challenge accounts use separate cash, holdings, trades, and leaderboards so a short sprint never muddies your main portfolio history.",
+  },
+];
+
+const trustItems = [
+  "Supabase Auth sessions",
+  "Row-level security per user",
+  "Server-side trade validation",
+  "No brokerage or real cash movement",
 ];
 
 function cn(...values: Array<string | false | null | undefined>) {
@@ -50,14 +69,17 @@ function cn(...values: Array<string | false | null | undefined>) {
 
 function ProviderButton({
   label,
+  nextPath,
   provider,
 }: {
   label: string;
+  nextPath?: string;
   provider: "google" | "apple";
 }) {
   return (
     <form action={signInWithProvider}>
       <input name="provider" type="hidden" value={provider} />
+      {nextPath ? <input name="next" type="hidden" value={nextPath} /> : null}
       <button
         className="flex w-full items-center justify-center gap-3 rounded-md border border-white/12 bg-white px-4 py-3 text-sm font-extrabold text-[#142018] shadow-[0_1px_0_rgba(20,32,24,0.08)] transition hover:bg-[#f2f5ef]"
         type="submit"
@@ -108,10 +130,14 @@ function AppleLogo() {
 export default function PublicAuthLanding({
   authError,
   initialMode = "login",
+  nextPath,
+  surface = "landing",
   statusMessage,
 }: {
   authError?: string;
   initialMode?: "login" | "signup";
+  nextPath?: string;
+  surface?: "landing" | "login";
   statusMessage?: string;
 }) {
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
@@ -134,6 +160,213 @@ export default function PublicAuthLanding({
     () => (isLogin ? "Welcome back." : "Start paper trading."),
     [isLogin]
   );
+  const authCard = (
+    <aside className="self-center rounded-md border border-white/10 bg-[#1C2333] p-5 text-white shadow-[0_24px_70px_rgba(0,0,0,0.24)] sm:p-6">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-extrabold text-white/52">StockZeo</p>
+          <h2 className="mt-2 text-3xl font-extrabold tracking-normal">
+            {title}
+          </h2>
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-2 rounded-md bg-white/8 p-1">
+        <button
+          className={cn(
+            "rounded-md px-4 py-3 text-sm font-extrabold transition",
+            isLogin
+              ? "bg-[#ffffff77] text-[#000000]"
+              : "text-white/58 hover:text-white"
+          )}
+          onClick={() => setMode("login")}
+          type="button"
+        >
+          Sign in
+        </button>
+        <button
+          className={cn(
+            "rounded-md px-4 py-3 text-sm font-extrabold transition",
+            !isLogin
+              ? "bg-[#ffffff77] text-[#000000]"
+              : "text-black/58 hover:text-white"
+          )}
+          onClick={() => setMode("signup")}
+          type="button"
+        >
+          Create account
+        </button>
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <ProviderButton label="Google" nextPath={nextPath} provider="google" />
+        <ProviderButton label="Apple" nextPath={nextPath} provider="apple" />
+      </div>
+
+      <div className="my-5 flex items-center gap-3">
+        <span className="h-px flex-1 bg-white/12" />
+        <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-white/42">
+          or email
+        </span>
+        <span className="h-px flex-1 bg-white/12" />
+      </div>
+
+      <form action={action} className="space-y-4">
+        {nextPath ? <input name="next" type="hidden" value={nextPath} /> : null}
+        {isLogin ? (
+          <>
+            <div>
+              <label className="text-sm font-bold text-white/66" htmlFor="login-email">
+                Email
+              </label>
+              <input
+                className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
+                id="login-email"
+                name="email"
+                required
+                type="email"
+              />
+            </div>
+            <div>
+              <label
+                className="text-sm font-bold text-white/66"
+                htmlFor="login-password"
+              >
+                Password
+              </label>
+              <input
+                className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
+                id="login-password"
+                name="password"
+                required
+                type="password"
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="text-sm font-bold text-white/66" htmlFor="firstName">
+                  First name
+                </label>
+                <input
+                  className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
+                  id="firstName"
+                  name="firstName"
+                  required
+                  type="text"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-bold text-white/66" htmlFor="lastName">
+                  Last name
+                </label>
+                <input
+                  className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
+                  id="lastName"
+                  name="lastName"
+                  required
+                  type="text"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-sm font-bold text-white/66" htmlFor="signup-email">
+                Email
+              </label>
+              <input
+                className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
+                id="signup-email"
+                name="email"
+                required
+                type="email"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-[1.2fr_0.8fr]">
+              <div>
+                <label className="text-sm font-bold text-white/66" htmlFor="signup-password">
+                  Password
+                </label>
+                <input
+                  className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
+                  id="signup-password"
+                  minLength={10}
+                  name="password"
+                  onChange={(event) => setSignupPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={signupPassword}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-bold text-white/66" htmlFor="signup-age">
+                  Age
+                </label>
+                <input
+                  className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
+                  id="signup-age"
+                  min={1}
+                  name="age"
+                  required
+                  type="number"
+                />
+              </div>
+            </div>
+            <PasswordRequirements password={signupPassword} />
+          </>
+        )}
+
+        {message ? (
+          <p className="rounded-md border border-[#e9c4c1] bg-[#fff2f0] px-4 py-3 text-sm font-bold text-[#9d433d]">
+            {message}
+          </p>
+        ) : null}
+
+        {statusMessage ? (
+          <p className="rounded-md border border-emerald-300/30 bg-emerald-300/12 px-4 py-3 text-sm font-bold text-emerald-100">
+            {statusMessage}
+          </p>
+        ) : null}
+
+        <button
+          className="w-full rounded-md bg-[#20c997] px-4 py-3.5 text-base font-extrabold text-[#07130f] transition hover:bg-[#35d7a8] disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={isPending || (!isLogin && !isSignupPasswordReady)}
+          type="submit"
+        >
+          {isPending
+            ? isLogin
+              ? "Signing in..."
+              : "Creating account..."
+            : isLogin
+              ? "Sign in to StockZeo"
+              : "Create account"}
+        </button>
+      </form>
+
+      <p className="mt-5 text-sm font-semibold leading-6 text-white/54">
+        By continuing, you agree to the{" "}
+        <Link className="font-extrabold text-white" href="/terms">
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link className="font-extrabold text-white" href="/privacy">
+          Privacy Policy
+        </Link>
+        .
+      </p>
+    </aside>
+  );
+
+  if (surface === "login") {
+    return (
+      <main className="min-h-[calc(100vh-4.75rem)] bg-[#101b2d] px-5 py-10 text-[#111913] sm:px-8 lg:px-10">
+        <div className="mx-auto grid min-h-[calc(100vh-10rem)] max-w-xl place-items-center">
+          {authCard}
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#f5f2ea] text-[#111913]">
@@ -174,201 +407,7 @@ export default function PublicAuthLanding({
             </div>
           </div>
 
-          <aside className="self-center rounded-md border border-white/10 bg-[#1C2333] p-5 text-white shadow-[0_24px_70px_rgba(0,0,0,0.24)] sm:p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-extrabold text-white/52">StockZeo</p>
-                <h2 className="mt-2 text-3xl font-extrabold tracking-normal">
-                  {title}
-                </h2>
-              </div>
-            </div>
-
-            <div className="mt-6 grid grid-cols-2 gap-2 rounded-md bg-white/8 p-1">
-              <button
-                className={cn(
-                  "rounded-md px-4 py-3 text-sm font-extrabold transition",
-                  isLogin
-                    ? "bg-[#ffffff77] text-[#000000] shadow-sm"
-                    : "text-white/58 hover:text-white"
-                )}
-                onClick={() => setMode("login")}
-                type="button"
-              >
-                Sign in
-              </button>
-              <button
-                className={cn(
-                  "rounded-md px-4 py-3 text-sm font-extrabold transition",
-                  !isLogin
-                    ? "bg-[#ffffff77] text-[#000000] shadow-sm"
-                    : "text-black/58 hover:text-white"
-                )}
-                onClick={() => setMode("signup")}
-                type="button"
-              >
-                Create account
-              </button>
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <ProviderButton label="Google" provider="google" />
-              <ProviderButton label="Apple" provider="apple" />
-            </div>
-
-            <div className="my-5 flex items-center gap-3">
-              <span className="h-px flex-1 bg-white/12" />
-              <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-white/42">
-                or email
-              </span>
-              <span className="h-px flex-1 bg-white/12" />
-            </div>
-
-            <form action={action} className="space-y-4">
-              {isLogin ? (
-                <>
-                  <div>
-                    <label className="text-sm font-bold text-white/66" htmlFor="login-email">
-                      Email
-                    </label>
-                    <input
-                      className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
-                      id="login-email"
-                      name="email"
-                      required
-                      type="email"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      className="text-sm font-bold text-white/66"
-                      htmlFor="login-password"
-                    >
-                      Password
-                    </label>
-                    <input
-                      className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
-                      id="login-password"
-                      name="password"
-                      required
-                      type="password"
-                    />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <input name="role" type="hidden" value="user" />
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="text-sm font-bold text-white/66" htmlFor="firstName">
-                        First name
-                      </label>
-                      <input
-                        className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
-                        id="firstName"
-                        name="firstName"
-                        required
-                        type="text"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-sm font-bold text-white/66" htmlFor="lastName">
-                        Last name
-                      </label>
-                      <input
-                        className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
-                        id="lastName"
-                        name="lastName"
-                        required
-                        type="text"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-sm font-bold text-white/66" htmlFor="signup-email">
-                      Email
-                    </label>
-                    <input
-                      className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
-                      id="signup-email"
-                      name="email"
-                      required
-                      type="email"
-                    />
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-[1.2fr_0.8fr]">
-                    <div>
-                      <label className="text-sm font-bold text-white/66" htmlFor="signup-password">
-                        Password
-                      </label>
-                      <input
-                        className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
-                        id="signup-password"
-                        minLength={10}
-                        name="password"
-                        onChange={(event) => setSignupPassword(event.target.value)}
-                        required
-                        type="password"
-                        value={signupPassword}
-                      />
-                    </div>
-                    <div>
-                      <label className="text-sm font-bold text-white/66" htmlFor="signup-age">
-                        Age
-                      </label>
-                      <input
-                        className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
-                        id="signup-age"
-                        min={1}
-                        name="age"
-                        required
-                        type="number"
-                      />
-                    </div>
-                  </div>
-                  <PasswordRequirements password={signupPassword} />
-                </>
-              )}
-
-              {message ? (
-                <p className="rounded-md border border-[#e9c4c1] bg-[#fff2f0] px-4 py-3 text-sm font-bold text-[#9d433d]">
-                  {message}
-                </p>
-              ) : null}
-
-              {statusMessage ? (
-                <p className="rounded-md border border-emerald-300/30 bg-emerald-300/12 px-4 py-3 text-sm font-bold text-emerald-100">
-                  {statusMessage}
-                </p>
-              ) : null}
-
-              <button
-                className="w-full rounded-md bg-[#20c997] px-4 py-3.5 text-base font-extrabold text-[#07130f] shadow-[0_12px_24px_rgba(32,201,151,0.18)] transition hover:bg-[#35d7a8] disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={isPending || (!isLogin && !isSignupPasswordReady)}
-                type="submit"
-              >
-                {isPending
-                  ? isLogin
-                    ? "Signing in..."
-                    : "Creating account..."
-                  : isLogin
-                    ? "Sign in to StockZeo"
-                    : "Create account"}
-              </button>
-            </form>
-
-            <p className="mt-5 text-sm font-semibold leading-6 text-white/54">
-              By continuing, you agree to the{" "}
-              <Link className="font-extrabold text-white" href="/terms">
-                Terms
-              </Link>{" "}
-              and{" "}
-              <Link className="font-extrabold text-white" href="/privacy">
-                Privacy Policy
-              </Link>
-              .
-            </p>
-          </aside>
+          {authCard}
         </div>
       </section>
 
@@ -397,48 +436,49 @@ export default function PublicAuthLanding({
       </section>
 
       <section className="bg-[#101b2d] px-5 py-16 text-white sm:px-8 lg:px-10">
-        <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.72fr_1.28fr]">
-          <div>
+        <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.82fr_1.18fr]">
+          <div className="max-w-xl">
             <p className="text-sm font-extrabold uppercase tracking-[0.16em] text-emerald-200">
-              Product screenshots
+              Built for MVP discipline
             </p>
             <h2 className="mt-3 text-4xl font-extrabold tracking-normal">
-              Drop your real device shots here when the screens are ready.
+              A compact workflow for learning the market without risking cash.
             </h2>
             <p className="mt-4 text-base font-semibold leading-7 text-white/66">
-              The layout leaves clean, fixed places for dashboard, stock detail,
-              and mobile screenshots without making the homepage feel like a
-              generated mockup wall.
+              Stockzeo keeps the first version focused: authentication, paper
+              portfolios, stock search, market data, watchlists, challenges,
+              achievements, and clean routes for deployment.
             </p>
-          </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            {screenshotSlots.map((slot, index) => (
-              <div
-                className={cn(
-                  "rounded-md border border-dashed border-white/22 bg-white/[0.04] p-4",
-                  index === 0 ? "md:col-span-2" : "",
-                  index === 2 ? "md:row-span-2" : ""
-                )}
-                key={slot}
-              >
+            <div className="mt-7 grid gap-3 sm:grid-cols-2">
+              {trustItems.map((item) => (
                 <div
-                  className={cn(
-                    "grid place-items-center rounded-md border border-white/10 bg-[#0b1424] text-center",
-                    index === 2 ? "aspect-[9/16]" : "aspect-[16/10]"
-                  )}
+                  className="rounded-md border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-extrabold text-white/78"
+                  key={item}
                 >
-                  <div>
-                    <p className="text-sm font-extrabold text-white/76">{slot}</p>
-                    <p className="mt-2 text-xs font-bold uppercase tracking-[0.14em] text-white/36">
-                      replace with image
-                    </p>
-                  </div>
+                  {item}
                 </div>
-              </div>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-4">
+            {workflowSections.map((section) => (
+              <article
+                className="rounded-md border border-white/10 bg-white/[0.04] p-5"
+                key={section.title}
+              >
+                <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-200">
+                  {section.eyebrow}
+                </p>
+                <h3 className="mt-3 text-2xl font-extrabold">{section.title}</h3>
+                <p className="mt-3 text-sm font-semibold leading-6 text-white/62">
+                  {section.body}
+                </p>
+              </article>
             ))}
           </div>
         </div>
       </section>
+
     </main>
   );
 }

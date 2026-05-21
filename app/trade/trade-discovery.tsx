@@ -29,10 +29,17 @@ type TrendingStock = {
 
 type SpotlightStock = TrendingStock;
 
+type DiscoveryRailStock = {
+  reason: string;
+  sector: string;
+  symbol: string;
+};
+
 type NewsItem = {
   datetime: number;
   headline: string;
   id: number;
+  image?: string;
   source: string;
   summary: string;
   url: string;
@@ -135,6 +142,7 @@ export default function TradeDiscovery({
   const accountBalance = cashBalance + portfolioBalance;
   const [trending, setTrending] = useState<TrendingStock[]>([]);
   const [spotlight, setSpotlight] = useState<SpotlightStock[]>([]);
+  const [rails, setRails] = useState<Record<string, DiscoveryRailStock[]>>({});
   const [news, setNews] = useState<NewsItem[]>([]);
 
   useEffect(() => {
@@ -144,12 +152,14 @@ export default function TradeDiscovery({
       const response = await fetch("/api/market/trending");
       const data = (await response.json()) as {
         spotlight?: SpotlightStock[];
+        rails?: Record<string, DiscoveryRailStock[]>;
         stocks?: TrendingStock[];
       };
 
       if (!ignore) {
         setTrending(response.ok ? data.stocks ?? [] : []);
         setSpotlight(response.ok ? data.spotlight ?? [] : []);
+        setRails(response.ok ? data.rails ?? {} : {});
       }
     }
 
@@ -366,33 +376,82 @@ export default function TradeDiscovery({
         </section>
 
         <section className="py-8">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-2xl font-bold">Discover by sector</h2>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              Curated rails
+            </p>
+          </div>
+          <div className="mt-5 space-y-6">
+            {Object.entries(rails).map(([railName, stocks]) => (
+              <div key={railName}>
+                <p className="text-sm font-black uppercase tracking-[0.16em] text-zinc-500">
+                  {railName}
+                </p>
+                <div className={`mt-3 flex gap-3 ${railScrollbarClass}`}>
+                  {stocks.map((stock) => (
+                    <Link
+                      className="min-w-[172px] rounded-[10px] border border-white/10 bg-white/[0.04] p-4 transition hover:bg-white/[0.08]"
+                      href={tradeHref(stock.symbol)}
+                      key={`${railName}-${stock.symbol}`}
+                    >
+                      <p className="text-lg font-black">{stock.symbol}</p>
+                      <p className="mt-1 truncate text-xs font-bold text-zinc-500">
+                        {stock.sector}
+                      </p>
+                      <p className="mt-4 line-clamp-2 text-xs font-semibold leading-5 text-zinc-400">
+                        {stock.reason}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="py-8">
           <h2 className="text-2xl font-bold">Market news</h2>
-          <div className="mt-5 space-y-1">
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
             {news.length ? (
               news.slice(0, 6).map((item) => (
                 <a
-                  className="block px-1 py-5 transition hover:bg-white/[0.04]"
+                  className="group overflow-hidden rounded-[14px] border border-white/10 bg-white/[0.04] transition hover:bg-white/[0.07]"
                   href={item.url}
                   key={item.id}
                   rel="noreferrer"
                   target="_blank"
                 >
-                  <div className="flex flex-wrap items-center gap-3">
-                    <p className="text-xs font-black uppercase tracking-[0.14em] text-emerald-300">
-                      {item.source}
-                    </p>
-                    <p className="text-xs font-bold text-zinc-500">
-                      {formatDateTime(item.datetime)}
-                    </p>
-                  </div>
-                  <div className="mt-2">
-                    <p className="max-w-2xl text-lg font-bold">
+                  {item.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      alt=""
+                      className="h-40 w-full object-cover opacity-85 transition group-hover:opacity-100"
+                      src={item.image}
+                    />
+                  ) : (
+                    <div className="h-40 bg-[linear-gradient(135deg,#111a2d,#1f314a)] p-5">
+                      <div className="h-2 w-24 rounded-full bg-emerald-300" />
+                      <div className="mt-5 h-2 w-4/5 rounded-full bg-white/25" />
+                      <div className="mt-3 h-2 w-2/3 rounded-full bg-white/14" />
+                    </div>
+                  )}
+                  <div className="p-5">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="text-xs font-black uppercase tracking-[0.14em] text-emerald-300">
+                        {item.source}
+                      </p>
+                      <p className="text-xs font-bold text-zinc-500">
+                        {formatDateTime(item.datetime)}
+                      </p>
+                    </div>
+                    <p className="mt-3 text-lg font-bold leading-6">
                       {item.headline}
                     </p>
+                    <p className="mt-3 line-clamp-3 text-sm font-semibold leading-6 text-zinc-500">
+                      {item.summary}
+                    </p>
                   </div>
-                  <p className="mt-2 max-w-3xl text-sm font-semibold leading-6 text-zinc-500">
-                    {item.summary}
-                  </p>
                 </a>
               ))
             ) : (

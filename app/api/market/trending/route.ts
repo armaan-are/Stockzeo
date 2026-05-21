@@ -1,14 +1,22 @@
 import { apiOk } from "@/lib/api/responses";
+import { guardPublicRead, routeError } from "@/lib/api/guards";
 import { getMostClickedSymbols } from "@/lib/market/clicks";
 import { getCompanyProfile, getStockQuote } from "@/lib/market/finnhub";
 import {
+  discoveryRails,
   pickFortune500Stocks,
   trackedTrendingStocks,
 } from "@/lib/market/trending";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
+  try {
+    guardPublicRead(request, {
+      limit: 60,
+      scope: "market-trending",
+      windowMs: 60_000,
+    });
   const mostClicked = await getMostClickedSymbols(8);
   const clickedSymbols = mostClicked.map((item) => item.symbol);
   const trendingCandidates = clickedSymbols.length
@@ -62,6 +70,7 @@ export async function GET() {
   return apiOk({
     source: clickedSymbols.length ? "clicks" : "fallback",
     trackedAt: new Date().toISOString(),
+    rails: discoveryRails,
     stocks: results
       .map((result, index) =>
         result.status === "fulfilled"
@@ -93,4 +102,7 @@ export async function GET() {
       )
       .filter(Boolean),
   });
+  } catch (error) {
+    return routeError(error, "Unable to load trending stocks.", 503);
+  }
 }

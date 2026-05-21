@@ -1,0 +1,26 @@
+{
+  "id": "account/settings",
+  "title": "Account Settings",
+  "description": "Account Settings manages personal details, email, password, and account activity metadata.",
+  "source": "@site/docs/account/settings.md",
+  "sourceDirName": "account",
+  "slug": "/account/settings",
+  "permalink": "/account/settings",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "settings",
+    "title": "Account Settings"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Google and Apple Sign-In",
+    "permalink": "/account/oauth"
+  },
+  "next": {
+    "title": "Dashboard",
+    "permalink": "/trading/dashboard"
+  }
+}

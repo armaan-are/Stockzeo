@@ -1,11 +1,11 @@
-import { apiError, apiOk } from "@/lib/api/responses";
+import { apiOk } from "@/lib/api/responses";
+import { awardAchievement } from "@/lib/achievements/engine";
+import { guardMutation, requireSupabaseUser, routeError } from "@/lib/api/guards";
 import {
   getChallengeBySlug,
   getChallengeSnapshot,
   joinChallenge,
 } from "@/lib/challenges/account";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
-import { assertSameOrigin } from "@/lib/security/request";
 import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
@@ -15,21 +15,20 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    assertSameOrigin(request);
-
-    if (!hasSupabaseConfig()) {
-      throw new Error("Add your Supabase URL and anon key to .env.local.");
-    }
+    guardMutation(request, { limit: 20, scope: "challenge-join", windowMs: 60_000 });
 
     const { slug } = await params;
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const auth = await requireSupabaseUser(request, {
+      limit: 20,
+      scope: "challenge-join:user",
+      windowMs: 60_000,
+    });
 
-    if (!user) {
-      return apiError("You must be signed in to join challenges.", 401);
+    if (auth.response || !auth.user) {
+      return auth.response;
     }
+
+    const { supabase, user } = auth;
 
     const challenge = await getChallengeBySlug(supabase, slug);
 
@@ -38,6 +37,7 @@ export async function POST(
     }
 
     await joinChallenge({ challenge, supabase, userId: user.id });
+    await awardAchievement(supabase, user.id, "challenge-accepted");
     const snapshot = await getChallengeSnapshot({
       challenge,
       supabase,
@@ -49,9 +49,6 @@ export async function POST(
 
     return apiOk({ snapshot });
   } catch (error) {
-    return apiError(
-      error instanceof Error ? error.message : "Unable to join challenge.",
-      400
-    );
+    return routeError(error, "Unable to join challenge.", 400);
   }
 }

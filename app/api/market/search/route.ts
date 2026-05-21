@@ -1,19 +1,23 @@
-import { apiError, apiOk } from "@/lib/api/responses";
+import { apiOk } from "@/lib/api/responses";
+import { guardPublicRead, routeError } from "@/lib/api/guards";
 import { searchStocks } from "@/lib/market/finnhub";
+import { sanitizeSearchTerm } from "@/lib/security/request";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const query = searchParams.get("q") ?? "";
+  const query = sanitizeSearchTerm(searchParams.get("q") ?? "", 48);
 
   try {
+    guardPublicRead(request, {
+      limit: 80,
+      scope: "market-search",
+      windowMs: 60_000,
+    });
     const results = await searchStocks(query);
     return apiOk({ results });
   } catch (error) {
-    return apiError(
-      error instanceof Error ? error.message : "Unable to search stocks.",
-      503
-    );
+    return routeError(error, "Unable to search stocks.", 503);
   }
 }

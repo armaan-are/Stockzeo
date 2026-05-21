@@ -1,0 +1,26 @@
+{
+  "id": "trading/dashboard",
+  "title": "Dashboard",
+  "description": "The dashboard is the main authenticated view.",
+  "source": "@site/docs/trading/dashboard.md",
+  "sourceDirName": "trading",
+  "slug": "/trading/dashboard",
+  "permalink": "/trading/dashboard",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "dashboard",
+    "title": "Dashboard"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Account Settings",
+    "permalink": "/account/settings"
+  },
+  "next": {
+    "title": "Portfolio and Holdings",
+    "permalink": "/trading/portfolio-holdings"
+  }
+}

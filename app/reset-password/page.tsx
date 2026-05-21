@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ResetPasswordPage() {
   if (!hasSupabaseConfig()) {
-    redirect("/?authError=missing-config");
+    redirect("/login?authError=missing-config");
   }
 
   const supabase = await createClient();
@@ -19,7 +19,7 @@ export default async function ResetPasswordPage() {
 
   if (!user) {
     redirect(
-      "/?authError=Password%20reset%20link%20is%20invalid%20or%20expired.%20Request%20a%20new%20link."
+      "/login?authError=Password%20reset%20link%20is%20invalid%20or%20expired.%20Request%20a%20new%20link."
     );
   }
 

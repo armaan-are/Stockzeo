@@ -4,12 +4,12 @@ import AppSidebar from "@/components/app-sidebar";
 import CashOutButton from "@/components/cash-out-button";
 import DashboardMoversCard from "@/components/dashboard-movers-card";
 import PerformanceChart from "@/components/performance-chart";
+import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
 import StockSearchBar from "@/components/stock-search-bar";
 import { getCompanyProfile } from "@/lib/market/finnhub";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -239,10 +239,32 @@ function buildChartPoints({
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ range?: string }>;
+  searchParams?: Promise<{
+    authError?: string;
+    authStatus?: string;
+    mode?: string;
+    range?: string;
+  }>;
 }) {
+  const resolvedSearchParams = await searchParams;
+  const publicMode = resolvedSearchParams?.mode === "signup" ? "signup" : "login";
+  const publicAuthError =
+    resolvedSearchParams?.authError === "missing-config"
+      ? "Add your Supabase URL and anon key to .env.local."
+      : resolvedSearchParams?.authError;
+  const publicStatusMessage =
+    resolvedSearchParams?.authStatus === "password-updated"
+      ? "Password updated. Sign in with your new password."
+      : undefined;
+
   if (!hasSupabaseConfig()) {
-    redirect("/login");
+    return (
+      <PublicAuthWithSidebar
+        authError={publicAuthError}
+        initialMode={publicMode}
+        statusMessage={publicStatusMessage}
+      />
+    );
   }
 
   const supabase = await createClient();
@@ -251,10 +273,15 @@ export default async function DashboardPage({
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/login");
+    return (
+      <PublicAuthWithSidebar
+        authError={publicAuthError}
+        initialMode={publicMode}
+        statusMessage={publicStatusMessage}
+      />
+    );
   }
 
-  const resolvedSearchParams = await searchParams;
   const selectedRange = historyRanges.some(
     (range) => range.value === resolvedSearchParams?.range
   )
@@ -523,11 +550,15 @@ export default async function DashboardPage({
 
                 <PerformanceChart
                   ariaLabel="Portfolio balance chart"
+                  className="mt-4 h-[315px] overflow-hidden border-y border-white/10 bg-black/10"
+                  fillColor="#22c55e"
                   gradientId="dashboardPerformanceFill"
+                  lineColor="#22c55e"
                   points={chartPoints.map((point) => ({
                     timestamp: point.timestamp,
                     value: point.total_value,
                   }))}
+                  preserveAspectRatio="none"
                   range={selectedRange}
                 />
               </section>

@@ -1,0 +1,26 @@
+{
+  "id": "growth/achievements",
+  "title": "Achievements",
+  "description": "Achievements mark useful milestones in your Stockzeo account.",
+  "source": "@site/docs/growth/achievements.md",
+  "sourceDirName": "growth",
+  "slug": "/growth/achievements",
+  "permalink": "/growth/achievements",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "achievements",
+    "title": "Achievements"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Challenges",
+    "permalink": "/growth/challenges"
+  },
+  "next": {
+    "title": "Privacy and Security",
+    "permalink": "/trust/privacy-security"
+  }
+}

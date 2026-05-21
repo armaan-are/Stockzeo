@@ -1,0 +1,26 @@
+{
+  "id": "trading/portfolio-holdings",
+  "title": "Portfolio and Holdings",
+  "description": "The portfolio system tracks cash, securities value, realized gains, unrealized gains, holdings, and transaction history.",
+  "source": "@site/docs/trading/portfolio-holdings.md",
+  "sourceDirName": "trading",
+  "slug": "/trading/portfolio-holdings",
+  "permalink": "/trading/portfolio-holdings",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "portfolio-holdings",
+    "title": "Portfolio and Holdings"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Dashboard",
+    "permalink": "/trading/dashboard"
+  },
+  "next": {
+    "title": "Buying and Selling Stocks",
+    "permalink": "/trading/buy-sell"
+  }
+}

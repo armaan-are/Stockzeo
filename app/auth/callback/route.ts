@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const next = sanitizeReturnPath(requestUrl.searchParams.get("next"));
 
   if (!code || !hasSupabaseConfig()) {
-    return NextResponse.redirect(new URL("/", requestUrl.origin));
+    return NextResponse.redirect(new URL("/login", requestUrl.origin));
   }
 
   const supabase = await createClient();
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 
   if (error) {
     return NextResponse.redirect(
-      new URL(`/?authError=${encodeURIComponent(error.message)}`, requestUrl.origin)
+      new URL(`/login?authError=${encodeURIComponent(error.message)}`, requestUrl.origin)
     );
   }
 
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   if (setupError) {
     return NextResponse.redirect(
       new URL(
-        `/?authError=${encodeURIComponent(setupError.message)}`,
+        `/login?authError=${encodeURIComponent(setupError.message)}`,
         requestUrl.origin
       )
     );

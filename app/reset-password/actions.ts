@@ -50,5 +50,5 @@ export async function completePasswordReset(
   }
 
   await supabase.auth.signOut({ scope: "global" });
-  redirect("/?authStatus=password-updated");
+  redirect("/login?authStatus=password-updated");
 }

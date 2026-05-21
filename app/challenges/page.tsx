@@ -13,6 +13,19 @@ import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
+type Achievement = {
+  description: string | null;
+  display_order: number | null;
+  icon: string | null;
+  id: number;
+  name: string | null;
+};
+
+type UserAchievement = {
+  achieved_at: string | null;
+  achievement_id: number | null;
+};
+
 export default async function ChallengesPage() {
   if (!hasSupabaseConfig()) {
     redirect("/login");
@@ -27,7 +40,13 @@ export default async function ChallengesPage() {
     redirect("/login");
   }
 
-  const [challengesResult, accountsResult, allAccountsResult] = await Promise.all([
+  const [
+    challengesResult,
+    accountsResult,
+    allAccountsResult,
+    achievementsResult,
+    userAchievementsResult,
+  ] = await Promise.all([
     supabase
       .from("challenge_definitions")
       .select(
@@ -48,15 +67,28 @@ export default async function ChallengesPage() {
       )
       .order("total_value", { ascending: false })
       .limit(100),
+    supabase
+      .from("achievements")
+      .select("id,name,description,icon,display_order")
+      .order("display_order", { ascending: true }),
+    supabase
+      .from("user_achievements")
+      .select("achievement_id,achieved_at")
+      .eq("user_id", user.id),
   ]);
   const setupErrors = [
     challengesResult.error?.message,
     accountsResult.error?.message,
     allAccountsResult.error?.message,
+    achievementsResult.error?.message,
+    userAchievementsResult.error?.message,
   ].filter(Boolean);
   const challenges = (challengesResult.data ?? []) as ChallengeDefinition[];
   const accounts = (accountsResult.data ?? []) as ChallengeAccount[];
   const allAccounts = (allAccountsResult.data ?? []) as ChallengeAccount[];
+  const achievements = (achievementsResult.data ?? []) as Achievement[];
+  const userAchievements = (userAchievementsResult.data ??
+    []) as UserAchievement[];
   const profileIds = allAccounts
     .map((account) => account.user_id)
     .filter((id): id is string => Boolean(id));
@@ -151,8 +183,10 @@ export default async function ChallengesPage() {
           ) : (
             <ChallengesDashboard
               accountsByChallengeId={accountsByChallengeId}
+              achievements={achievements}
               challenges={challenges}
               leaderboardsByChallengeId={leaderboardsByChallengeId}
+              userAchievements={userAchievements}
             />
           )}
         </div>

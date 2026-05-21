@@ -1,0 +1,26 @@
+{
+  "id": "trading/buy-sell",
+  "title": "Buying and Selling Stocks",
+  "description": "Stockzeo MVP supports market-only paper orders.",
+  "source": "@site/docs/trading/buy-sell.md",
+  "sourceDirName": "trading",
+  "slug": "/trading/buy-sell",
+  "permalink": "/trading/buy-sell",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "buy-sell",
+    "title": "Buying and Selling Stocks"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Portfolio and Holdings",
+    "permalink": "/trading/portfolio-holdings"
+  },
+  "next": {
+    "title": "Watchlists",
+    "permalink": "/trading/watchlists"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "trading/market-data",
+  "title": "Market Data and Delays",
+  "description": "Stockzeo uses external market data providers for quotes, profiles, charts, search, and news.",
+  "source": "@site/docs/trading/market-data.md",
+  "sourceDirName": "trading",
+  "slug": "/trading/market-data",
+  "permalink": "/trading/market-data",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "market-data",
+    "title": "Market Data and Delays"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Watchlists",
+    "permalink": "/trading/watchlists"
+  },
+  "next": {
+    "title": "Challenges",
+    "permalink": "/growth/challenges"
+  }
+}

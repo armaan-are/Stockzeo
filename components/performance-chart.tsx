@@ -187,14 +187,20 @@ function getTickAnchor(index: number, total: number) {
 export default function PerformanceChart({
   ariaLabel,
   className = "mt-5 h-56 overflow-hidden",
+  fillColor = "#579EBF",
   gradientId,
+  lineColor = "#579EBF",
   points,
+  preserveAspectRatio = "xMidYMid meet",
   range,
 }: {
   ariaLabel: string;
   className?: string;
+  fillColor?: string;
   gradientId: string;
+  lineColor?: string;
   points: PerformanceChartPoint[];
+  preserveAspectRatio?: string;
   range: PerformanceChartRange;
 }) {
   const [hoveredPoint, setHoveredPoint] = useState<ChartPoint | null>(null);
@@ -222,15 +228,15 @@ export default function PerformanceChart({
         className="h-full w-full"
         onPointerLeave={() => setHoveredPoint(null)}
         onPointerMove={handlePointerMove}
-        preserveAspectRatio="none"
+        preserveAspectRatio={preserveAspectRatio}
         role="img"
         viewBox="0 0 720 260"
       >
         <defs>
           <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#579EBF" stopOpacity="0.34" />
-            <stop offset="70%" stopColor="#579EBF" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#579EBF" stopOpacity="0" />
+            <stop offset="0%" stopColor={fillColor} stopOpacity="0.34" />
+            <stop offset="70%" stopColor={fillColor} stopOpacity="0.08" />
+            <stop offset="100%" stopColor={fillColor} stopOpacity="0" />
           </linearGradient>
         </defs>
         {chart.yTicks.map((tick) => (
@@ -294,7 +300,7 @@ export default function PerformanceChart({
           <path
             d={chart.linePath}
             fill="none"
-            stroke="#579EBF"
+            stroke={lineColor}
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeWidth="3.5"
@@ -303,7 +309,8 @@ export default function PerformanceChart({
         {hoveredPoint ? (
           <>
             <line
-              stroke="rgba(87,158,191,0.52)"
+              stroke={lineColor}
+              strokeOpacity="0.52"
               strokeWidth="1"
               x1={hoveredPoint.x}
               x2={hoveredPoint.x}
@@ -315,7 +322,7 @@ export default function PerformanceChart({
               cy={hoveredPoint.y}
               fill="#0B1426"
               r="6"
-              stroke="#579EBF"
+              stroke={lineColor}
               strokeWidth="3"
             />
             <text
@@ -329,7 +336,7 @@ export default function PerformanceChart({
               {formatHoverDate(hoveredPoint.timestamp)}
             </text>
             <text
-              fill="#579EBF"
+              fill={lineColor}
               fontSize="13"
               fontWeight="900"
               textAnchor="middle"

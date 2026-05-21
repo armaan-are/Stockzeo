@@ -1,0 +1,27 @@
+{
+  "id": "getting-started",
+  "title": "Getting Started",
+  "description": "Stockzeo is a paper-trading app. It lets you practice stock research, order entry, portfolio review, watchlists, challenges, and achievements without connecting a brokerage or moving real money.",
+  "source": "@site/docs/getting-started.md",
+  "sourceDirName": ".",
+  "slug": "/getting-started",
+  "permalink": "/getting-started",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "getting-started",
+    "title": "Getting Started",
+    "slug": "/getting-started"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Stockzeo Support Home",
+    "permalink": "/"
+  },
+  "next": {
+    "title": "Creating an Account",
+    "permalink": "/account/create-account"
+  }
+}

@@ -1,4 +1,4 @@
-import PublicAuthLanding from "@/components/public-auth-landing";
+import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
@@ -32,7 +32,7 @@ export default async function Home({
       : undefined;
 
   return (
-    <PublicAuthLanding
+    <PublicAuthWithSidebar
       authError={authError}
       initialMode={mode}
       statusMessage={statusMessage}

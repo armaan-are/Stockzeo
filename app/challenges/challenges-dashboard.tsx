@@ -6,6 +6,19 @@ import type {
 } from "@/lib/challenges/types";
 import Link from "next/link";
 
+type Achievement = {
+  description: string | null;
+  display_order: number | null;
+  icon: string | null;
+  id: number;
+  name: string | null;
+};
+
+type UserAchievement = {
+  achieved_at: string | null;
+  achievement_id: number | null;
+};
+
 function formatCurrency(value: number, digits = 2) {
   return new Intl.NumberFormat("en-US", {
     currency: "USD",
@@ -36,12 +49,16 @@ function getChallengeStats(
 
 export default function ChallengesDashboard({
   accountsByChallengeId,
+  achievements,
   challenges,
   leaderboardsByChallengeId,
+  userAchievements,
 }: {
   accountsByChallengeId: Map<number, ChallengeAccount>;
+  achievements: Achievement[];
   challenges: ChallengeDefinition[];
   leaderboardsByChallengeId: Map<number, ChallengeLeaderboardEntry[]>;
+  userAchievements: UserAchievement[];
 }) {
   const featuredChallenge = challenges[0];
   const featuredAccount = featuredChallenge
@@ -59,6 +76,14 @@ export default function ChallengesDashboard({
   const featuredLeaders = featuredChallenge
     ? leaderboardsByChallengeId.get(featuredChallenge.id) ?? []
     : [];
+  const unlockedAchievements = new Map(
+    userAchievements
+      .filter((achievement) => achievement.achievement_id !== null)
+      .map((achievement) => [
+        achievement.achievement_id as number,
+        achievement.achieved_at,
+      ])
+  );
 
   return (
     <div className="mt-6 grid gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -80,28 +105,48 @@ export default function ChallengesDashboard({
               </p>
             </div>
 
-            <div className="relative aspect-[4/3] overflow-hidden rounded-[18px] bg-[#111a2d] p-5">
-              <div className="absolute inset-x-5 top-5 h-2 rounded-full bg-white/10">
-                <div className="h-full w-2/3 rounded-full bg-emerald-300" />
-              </div>
-              <div className="absolute left-6 top-14 grid h-20 w-20 place-items-center rounded-full bg-[#579EBF] text-2xl font-black text-black">
-                $100
-              </div>
-              <div className="absolute right-5 top-16 h-24 w-32 rounded-[14px] bg-white/[0.08] p-3">
-                <div className="h-2 w-16 rounded-full bg-emerald-300" />
-                <div className="mt-4 h-2 w-24 rounded-full bg-white/30" />
-                <div className="mt-3 h-2 w-14 rounded-full bg-white/20" />
-              </div>
-              <div className="absolute bottom-5 left-5 right-5 grid grid-cols-3 gap-3">
-                {["Buy", "Hold", "Rank"].map((label, index) => (
+            <div className="relative overflow-hidden rounded-[18px] border border-white/10 bg-[#091224] p-5">
+              <div className="grid gap-3">
+                {[
+                  ["01", "Earnings Sprint", "+12.8%", "$280.44"],
+                  ["02", "$100 Heat", "+7.4%", "$107.40"],
+                  ["03", "Mega Cap Climb", "+3.1%", "$515.50"],
+                ].map(([rank, title, change, value]) => (
                   <div
-                    className="rounded-[12px] bg-black/25 p-3"
-                    key={label}
+                    className="grid grid-cols-[44px_1fr_78px] items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-3"
+                    key={rank}
                   >
-                    <p className="text-xs font-black text-zinc-500">
-                      0{index + 1}
+                    <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#579EBF] text-sm font-black text-black">
+                      {rank}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-black">
+                        {title}
+                      </span>
+                      <span className="mt-1 block h-1.5 rounded-full bg-white/10">
+                        <span
+                          className="block h-full rounded-full bg-emerald-300"
+                          style={{ width: rank === "01" ? "82%" : rank === "02" ? "64%" : "46%" }}
+                        />
+                      </span>
+                    </span>
+                    <span className="text-right">
+                      <span className="block text-sm font-black text-emerald-300">
+                        {change}
+                      </span>
+                      <span className="text-xs font-bold text-zinc-500">
+                        {value}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-3">
+                {["Separate cash", "Live ranks", "Clean history"].map((label) => (
+                  <div className="rounded-xl bg-black/24 p-3" key={label}>
+                    <p className="text-xs font-black uppercase tracking-[0.12em] text-zinc-500">
+                      {label}
                     </p>
-                    <p className="mt-3 text-sm font-black">{label}</p>
                   </div>
                 ))}
               </div>
@@ -185,6 +230,52 @@ export default function ChallengesDashboard({
             </div>
           </section>
         ) : null}
+
+        <section className="py-8">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-2xl font-bold">Achievements</h2>
+            <p className="text-xs font-semibold text-[#579EBF]">
+              Challenge milestones
+            </p>
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {achievements.map((achievement) => {
+              const unlockedAt = unlockedAchievements.get(achievement.id);
+
+              return (
+                <article
+                  className={`flex aspect-square flex-col justify-between rounded-[16px] border border-white/10 bg-white/[0.05] p-5 ${
+                    unlockedAt ? "" : "opacity-60"
+                  }`}
+                  key={achievement.id}
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#579EBF] text-sm font-black text-black">
+                    {achievement.icon || "SZ"}
+                  </span>
+                  <span>
+                    <span className="block text-2xl font-black leading-tight">
+                      {achievement.name || "Achievement"}
+                    </span>
+                    <span className="mt-3 line-clamp-3 block text-sm font-semibold leading-6 text-zinc-400">
+                      {achievement.description ||
+                        "Complete more challenge activity to unlock this."}
+                    </span>
+                  </span>
+                  <span className="text-xs font-black uppercase tracking-[0.16em] text-emerald-300">
+                    {unlockedAt
+                      ? `Unlocked ${new Date(unlockedAt).toLocaleDateString()}`
+                      : "Locked"}
+                  </span>
+                </article>
+              );
+            })}
+            {!achievements.length ? (
+              <p className="py-8 text-sm font-semibold text-zinc-500">
+                Run the MVP Supabase SQL script to seed achievements.
+              </p>
+            ) : null}
+          </div>
+        </section>
       </section>
 
       <aside className="space-y-6">

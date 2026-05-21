@@ -24,7 +24,7 @@ export default async function SettingsPage() {
     await Promise.all([
       supabase
         .from("users")
-        .select('"First Name","Last Name",email,age,role')
+        .select('"First Name","Last Name",email,age')
         .eq("auth_user_id", user.id)
         .maybeSingle(),
       supabase.from("holdings").select("id").eq("user_id", user.id),

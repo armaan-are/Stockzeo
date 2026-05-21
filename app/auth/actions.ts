@@ -1,7 +1,10 @@
 "use server";
 
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { awardAchievement } from "@/lib/achievements/engine";
 import { getPasswordValidationMessage } from "@/lib/security/password";
+import { assertRateLimit } from "@/lib/security/rate-limit";
+import { sanitizeReturnPath } from "@/lib/security/request";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -135,7 +138,15 @@ export async function ensureAuthenticatedUserSetup(supabase: SupabaseClient) {
     return profileError;
   }
 
-  return ensureStarterPortfolio(supabase, user.id);
+  const portfolioError = await ensureStarterPortfolio(supabase, user.id);
+
+  if (portfolioError) {
+    return portfolioError;
+  }
+
+  await awardAchievement(supabase, user.id, "account-opened");
+
+  return null;
 }
 
 export async function login(
@@ -144,9 +155,22 @@ export async function login(
 ): Promise<AuthActionState> {
   const email = getField(formData, "email");
   const password = getField(formData, "password");
+  const next = sanitizeReturnPath(getField(formData, "next") || null);
 
   if (!email || !password) {
     return { message: "Email and password are required." };
+  }
+
+  try {
+    assertRateLimit({
+      key: `auth:login:${email.toLowerCase()}`,
+      limit: 8,
+      windowMs: 60_000,
+    });
+  } catch (error) {
+    return {
+      message: error instanceof Error ? error.message : "Too many sign-in attempts.",
+    };
   }
 
   if (!hasSupabaseConfig()) {
@@ -169,9 +193,11 @@ export async function login(
     if (portfolioError) {
       return { message: portfolioError.message };
     }
+
+    await awardAchievement(supabase, data.user.id, "account-opened");
   }
 
-  redirect("/dashboard");
+  redirect(next);
 }
 
 export async function signup(
@@ -183,6 +209,7 @@ export async function signup(
   const email = getField(formData, "email");
   const password = getField(formData, "password");
   const age = getAge(formData);
+  const next = sanitizeReturnPath(getField(formData, "next") || null);
   const role = "user";
 
   if (!firstName || !lastName || !email || !password || !age) {
@@ -193,6 +220,18 @@ export async function signup(
 
   if (passwordValidationMessage) {
     return { message: `${passwordValidationMessage}.` };
+  }
+
+  try {
+    assertRateLimit({
+      key: `auth:signup:${email.toLowerCase()}`,
+      limit: 5,
+      windowMs: 60_000,
+    });
+  } catch (error) {
+    return {
+      message: error instanceof Error ? error.message : "Too many signup attempts.",
+    };
   }
 
   if (!hasSupabaseConfig()) {
@@ -240,18 +279,29 @@ export async function signup(
     return { message: portfolioError.message };
   }
 
-  redirect("/dashboard");
+  await awardAchievement(supabase, data.user.id, "account-opened");
+
+  redirect(next);
 }
 
 export async function signInWithProvider(formData: FormData) {
   const provider = getField(formData, "provider");
+  const next = sanitizeReturnPath(getField(formData, "next") || null);
 
   if (provider !== "google" && provider !== "apple") {
     return;
   }
 
+  assertRateLimit({
+    key: `auth:oauth:${provider}`,
+    limit: 30,
+    windowMs: 60_000,
+  });
+
   if (!hasSupabaseConfig()) {
-    redirect("/?authError=missing-config");
+    redirect(
+      `/login?authError=missing-config&next=${encodeURIComponent(next)}`
+    );
   }
 
   const requestHeaders = await headers();
@@ -263,15 +313,15 @@ export async function signInWithProvider(formData: FormData) {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {
-      redirectTo: `${origin}/auth/callback`,
+      redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
     },
   });
 
   if (error || !data.url) {
     redirect(
-      `/?authError=${encodeURIComponent(
+      `/login?authError=${encodeURIComponent(
         error?.message ?? "Could not start OAuth sign in."
-      )}`
+      )}&next=${encodeURIComponent(next)}`
     );
   }
 

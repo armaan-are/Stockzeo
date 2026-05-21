@@ -1,7 +1,8 @@
-import { apiError, apiOk } from "@/lib/api/responses";
+import { apiOk } from "@/lib/api/responses";
+import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { awardAchievement, evaluatePortfolioAchievements } from "@/lib/achievements/engine";
 import { getStockQuote, getCompanyProfile } from "@/lib/market/finnhub";
-import { assertSameOrigin } from "@/lib/security/request";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import {
   AccountHolding,
   getAccountSnapshot,
@@ -25,13 +26,9 @@ type TradeRequest = {
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
+    guardMutation(request, { limit: 30, scope: "trade", windowMs: 60_000 });
 
-    if (!hasSupabaseConfig()) {
-      throw new Error("Add your Supabase URL and anon key to .env.local.");
-    }
-
-    const body = (await request.json()) as TradeRequest;
+    const body = await readJsonBody<TradeRequest>(request);
     const symbol = getSymbol(body.symbol);
     const side = getTradeSide(body.side);
     const orderMode = getOrderMode(body.orderMode);
@@ -40,14 +37,17 @@ export async function POST(request: Request) {
       throw new Error("Provide a symbol and trade side.");
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const auth = await requireSupabaseUser(request, {
+      limit: 25,
+      scope: "trade:user",
+      windowMs: 60_000,
+    });
 
-    if (!user) {
-      return apiError("You must be signed in to trade.", 401);
+    if (auth.response || !auth.user) {
+      return auth.response;
     }
+
+    const { supabase, user } = auth;
 
     const [quote, profileResult] = await Promise.all([
       getStockQuote(symbol),
@@ -170,6 +170,18 @@ export async function POST(request: Request) {
     }
 
     await writePortfolioSnapshot(supabase, user.id, updatedCash, portfolioValue);
+    await awardAchievement(supabase, user.id, "first-trade");
+
+    if (side === "sell" && realizedDelta > 0) {
+      await awardAchievement(supabase, user.id, "green-ledger");
+    }
+
+    await evaluatePortfolioAchievements(
+      supabase,
+      user.id,
+      updatedCash + portfolioValue,
+      Number(portfolio?.starting_balance ?? 100000)
+    );
     revalidatePath("/dashboard");
     revalidatePath("/trade");
     revalidatePath(`/trade/${symbol}`);
@@ -185,10 +197,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    return apiError(
-      error instanceof Error ? error.message : "Unable to execute trade.",
-      400
-    );
+    return routeError(error, "Unable to execute trade.", 400);
   }
 }
 

@@ -1,0 +1,22 @@
+{
+  "id": "operations/deployment",
+  "title": "Deployment Checklist",
+  "description": "Main app",
+  "source": "@site/docs/operations/deployment.md",
+  "sourceDirName": "operations",
+  "slug": "/operations/deployment",
+  "permalink": "/operations/deployment",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "deployment",
+    "title": "Deployment Checklist"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Admin and Operations",
+    "permalink": "/operations/admin"
+  }
+}

@@ -1,22 +1,17 @@
-import { apiError, apiOk } from "@/lib/api/responses";
-import { assertSameOrigin } from "@/lib/security/request";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { apiOk } from "@/lib/api/responses";
+import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
 import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
+    guardMutation(request, { limit: 30, scope: "friend-respond", windowMs: 60_000 });
 
-    if (!hasSupabaseConfig()) {
-      throw new Error("Add your Supabase URL and anon key to .env.local.");
-    }
-
-    const body = (await request.json()) as {
+    const body = await readJsonBody<{
       friendshipId?: unknown;
       status?: unknown;
-    };
+    }>(request);
     const friendshipId = Number(body.friendshipId);
     const status = body.status === "accepted" ? "accepted" : "declined";
 
@@ -24,14 +19,17 @@ export async function POST(request: Request) {
       throw new Error("Choose a friend request.");
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const auth = await requireSupabaseUser(request, {
+      limit: 30,
+      scope: "friend-respond:user",
+      windowMs: 60_000,
+    });
 
-    if (!user) {
-      return apiError("You must be signed in to manage friends.", 401);
+    if (auth.response || !auth.user) {
+      return auth.response;
     }
+
+    const { supabase, user } = auth;
 
     const { error } = await supabase
       .from("friendships")
@@ -51,9 +49,6 @@ export async function POST(request: Request) {
 
     return apiOk({ ok: true });
   } catch (error) {
-    return apiError(
-      error instanceof Error ? error.message : "Unable to update friend request.",
-      400
-    );
+    return routeError(error, "Unable to update friend request.", 400);
   }
 }

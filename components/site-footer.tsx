@@ -2,14 +2,6 @@ import logo from "@/images/logo.png";
 import Image from "next/image";
 import Link from "next/link";
 
-const footerLinks = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/trade", label: "Trade" },
-  { href: "/privacy", label: "Privacy" },
-  { href: "/terms", label: "Terms" },
-  { href: "/disclaimer", label: "Disclaimer" },
-];
-
 export default function SiteFooter() {
   return (
     <footer className="border-t border-white/10 bg-[#08111f] text-white">
@@ -41,18 +33,18 @@ export default function SiteFooter() {
         <div className="grid gap-6 sm:grid-cols-2">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-300">
-              Navigate
+              Support
             </p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              {footerLinks.map((link) => (
-                <Link
-                  className="rounded-full border border-white/10 px-4 py-2 text-sm font-bold text-zinc-300 transition hover:border-white/20 hover:bg-white/5 hover:text-white"
-                  href={link.href}
-                  key={link.href}
-                >
-                  {link.label}
-                </Link>
-              ))}
+            <div className="mt-4 space-y-2 text-sm font-semibold text-zinc-400">
+              <Link className="block transition hover:text-white" href="/about">
+                About Stockzeo
+              </Link>
+              <Link className="block transition hover:text-white" href="/support">
+                Help center
+              </Link>
+              <Link className="block transition hover:text-white" href="/disclaimer">
+                Market data disclaimer
+              </Link>
             </div>
           </div>
 

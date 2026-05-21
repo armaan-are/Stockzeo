@@ -1,0 +1,26 @@
+{
+  "id": "account/oauth",
+  "title": "Google and Apple Sign-In",
+  "description": "Stockzeo supports Google and Apple OAuth through Supabase Auth.",
+  "source": "@site/docs/account/oauth.md",
+  "sourceDirName": "account",
+  "slug": "/account/oauth",
+  "permalink": "/account/oauth",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "oauth",
+    "title": "Google and Apple Sign-In"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Password Reset",
+    "permalink": "/account/password-reset"
+  },
+  "next": {
+    "title": "Account Settings",
+    "permalink": "/account/settings"
+  }
+}

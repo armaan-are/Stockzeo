@@ -1,11 +1,11 @@
-import { apiError, apiOk } from "@/lib/api/responses";
+import { apiOk } from "@/lib/api/responses";
+import { awardAchievement } from "@/lib/achievements/engine";
+import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
 import {
   executeChallengeTrade,
   getChallengeBySlug,
   getChallengeSnapshot,
 } from "@/lib/challenges/account";
-import { assertSameOrigin } from "@/lib/security/request";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
@@ -23,14 +23,14 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    assertSameOrigin(request);
-
-    if (!hasSupabaseConfig()) {
-      throw new Error("Add your Supabase URL and anon key to .env.local.");
-    }
+    guardMutation(request, {
+      limit: 30,
+      scope: "challenge-trade",
+      windowMs: 60_000,
+    });
 
     const { slug } = await params;
-    const body = (await request.json()) as TradeRequest;
+    const body = await readJsonBody<TradeRequest>(request);
     const symbol = getSymbol(body.symbol);
     const side = getSide(body.side);
     const orderMode = body.orderMode === "shares" ? "shares" : "dollars";
@@ -39,14 +39,17 @@ export async function POST(
       throw new Error("Provide a symbol and trade side.");
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const auth = await requireSupabaseUser(request, {
+      limit: 25,
+      scope: "challenge-trade:user",
+      windowMs: 60_000,
+    });
 
-    if (!user) {
-      return apiError("You must be signed in to trade challenges.", 401);
+    if (auth.response || !auth.user) {
+      return auth.response;
     }
+
+    const { supabase, user } = auth;
 
     const challenge = await getChallengeBySlug(supabase, slug);
 
@@ -70,15 +73,14 @@ export async function POST(
       userId: user.id,
     });
 
+    await awardAchievement(supabase, user.id, "challenge-trader");
+
     revalidatePath("/challenges");
     revalidatePath(`/challenges/${slug}`);
 
     return apiOk({ execution, snapshot });
   } catch (error) {
-    return apiError(
-      error instanceof Error ? error.message : "Unable to execute challenge trade.",
-      400
-    );
+    return routeError(error, "Unable to execute challenge trade.", 400);
   }
 }
 

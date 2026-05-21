@@ -1,0 +1,26 @@
+{
+  "id": "account/create-account",
+  "title": "Creating an Account",
+  "description": "Create an account from the Stockzeo homepage with email and password, Google, or Apple.",
+  "source": "@site/docs/account/create-account.md",
+  "sourceDirName": "account",
+  "slug": "/account/create-account",
+  "permalink": "/account/create-account",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "create-account",
+    "title": "Creating an Account"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Getting Started",
+    "permalink": "/getting-started"
+  },
+  "next": {
+    "title": "Password Reset",
+    "permalink": "/account/password-reset"
+  }
+}

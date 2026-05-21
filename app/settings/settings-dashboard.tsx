@@ -17,7 +17,6 @@ type SettingsProfile = {
   "Last Name": string | null;
   age: number | null;
   email: string | null;
-  role: string | null;
 };
 
 type SettingsDashboardProps = {
@@ -78,7 +77,6 @@ export default function SettingsDashboard({
   const firstName = profile?.["First Name"] ?? "";
   const lastName = profile?.["Last Name"] ?? "";
   const age = profile?.age ?? "";
-  const role = profile?.role ?? "user";
   const displayName = [firstName, lastName].filter(Boolean).join(" ") || "Trader";
   const isPasswordReady = !getPasswordValidationMessage(
     newPassword,
@@ -121,7 +119,6 @@ export default function SettingsDashboard({
                 required
                 type="number"
               />
-              <ReadOnlyField label="Role" value={role} />
               <FormMessage state={profileState} />
               <SubmitButton pending={profilePending}>Save profile</SubmitButton>
             </form>
@@ -130,7 +127,6 @@ export default function SettingsDashboard({
               <InfoRow label="Name" value={displayName} />
               <InfoRow label="Email" value={userEmail || "Not set"} />
               <InfoRow label="Age" value={age ? String(age) : "Not set"} />
-              <InfoRow label="Role" value={role} />
             </div>
           )}
         </section>
@@ -223,26 +219,6 @@ export default function SettingsDashboard({
           </div>
         </section>
 
-        <section className="py-8">
-          <h2 className="text-2xl font-bold">Paper trading controls</h2>
-          <div className="mt-5 divide-y divide-white/10">
-            <PreferenceRow
-              label="Order type"
-              note="Limit and stop orders are intentionally excluded from MVP."
-              value="Market only"
-            />
-            <PreferenceRow
-              label="Trade pricing"
-              note="The API fetches fresh market data before execution."
-              value="Server verified"
-            />
-            <PreferenceRow
-              label="Risk mode"
-              note="No real brokerage or cash movement is connected."
-              value="Paper money"
-            />
-          </div>
-        </section>
       </section>
 
       <aside className="space-y-6">
@@ -362,19 +338,6 @@ function Field({
   );
 }
 
-function ReadOnlyField({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-black uppercase tracking-[0.14em] text-zinc-500">
-        {label}
-      </p>
-      <p className="mt-2 rounded-[14px] border border-white/10 bg-black/20 px-4 py-3 text-base font-black capitalize text-zinc-300">
-        {value}
-      </p>
-    </div>
-  );
-}
-
 function SubmitButton({
   children,
   disabled = false,
@@ -416,26 +379,6 @@ function FormMessage({ state }: { state: SettingsActionState }) {
     >
       {state.message}
     </p>
-  );
-}
-
-function PreferenceRow({
-  label,
-  note,
-  value,
-}: {
-  label: string;
-  note: string;
-  value: string;
-}) {
-  return (
-    <div className="grid gap-3 py-5 sm:grid-cols-[180px_minmax(0,1fr)_180px] sm:items-start">
-      <p className="text-xs font-black uppercase tracking-[0.14em] text-zinc-500">
-        {label}
-      </p>
-      <p className="text-sm font-semibold leading-6 text-zinc-500">{note}</p>
-      <p className="font-black text-zinc-100 sm:text-right">{value}</p>
-    </div>
   );
 }
 

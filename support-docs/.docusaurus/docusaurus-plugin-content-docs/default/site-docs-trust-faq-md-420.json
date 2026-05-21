@@ -1,0 +1,26 @@
+{
+  "id": "trust/faq",
+  "title": "FAQ",
+  "description": "Is Stockzeo real trading?",
+  "source": "@site/docs/trust/faq.md",
+  "sourceDirName": "trust",
+  "slug": "/trust/faq",
+  "permalink": "/trust/faq",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "frontMatter": {
+    "id": "faq",
+    "title": "FAQ"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "Troubleshooting",
+    "permalink": "/trust/troubleshooting"
+  },
+  "next": {
+    "title": "Contact Support",
+    "permalink": "/trust/contact-support"
+  }
+}
