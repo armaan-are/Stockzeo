@@ -25,3 +25,25 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
 }
+
+@keyframes stockBuy {
+  0%,
+  100% {
+    opacity: 0.76;
+    transform: translateY(0) scale(1);
+  }
+  48% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.04);
+  }
+}
+
+@keyframes rankLift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}

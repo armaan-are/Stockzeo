@@ -2,12 +2,9 @@
 
 import { login, signInWithProvider, signup } from "@/app/auth/actions";
 import PasswordRequirements from "@/components/password-requirements";
-import challengesIcon from "@/images/icons/challenges_icon.png";
 import homeDeviceMockup from "@/images/home-device-mockup.png";
-import portfolioIcon from "@/images/icons/portfolio_icon.png";
-import tradeIcon from "@/images/icons/trade_icon.png";
 import logo from "@/images/logo.png";
-import Image, { type StaticImageData } from "next/image";
+import Image from "next/image";
 import Link from "next/link";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { useActionState, useMemo, useState } from "react";
@@ -16,51 +13,52 @@ const initialState = {
   message: "",
 };
 
-const featureCards: Array<{
-  title: string;
-  body: string;
-  icon: StaticImageData;
-}> = [
+const campusLeaders = [
+  { name: "Maya Chen", school: "UConn", gain: "+18.4%", move: "Up 4", avatar: "MC" },
+  { name: "Andre Lewis", school: "UConn", gain: "+15.9%", move: "Up 2", avatar: "AL" },
+  { name: "Sofia Patel", school: "UConn", gain: "+12.7%", move: "New top 5", avatar: "SP" },
+];
+
+const liveCompetitionStats = [
+  { label: "Active traders", value: "1,248" },
+  { label: "Weekly trades", value: "8,920" },
+  { label: "Club leagues", value: "34" },
+  { label: "Longest streak", value: "19 days" },
+];
+
+const universities = ["UConn", "Boston College", "Rutgers", "Penn State"];
+
+const howItWorksSteps = [
   {
-    title: "Portfolio rhythm",
-    body: "Cash, holdings, history, and gains stay together without burying the signal.",
-    icon: portfolioIcon,
+    step: "1",
+    title: "Create portfolio",
+    body: "Start with virtual cash and a clean dashboard for your first watchlist.",
   },
   {
-    title: "Clean order flow",
-    body: "Practice buying and selling with server-checked quotes before a trade is recorded.",
-    icon: tradeIcon,
+    step: "2",
+    title: "Trade with live market data",
+    body: "Search tickers, preview orders, and practice market buys or sells.",
   },
   {
-    title: "Daily reps",
-    body: "Watchlists, challenges, and a simple dashboard keep the habit lightweight.",
-    icon: challengesIcon,
+    step: "3",
+    title: "Compete and climb rankings",
+    body: "Join campus challenges, track rank movement, and keep a streak alive.",
   },
 ];
 
-const workflowSections = [
-  {
-    eyebrow: "Trade desk",
-    title: "Paper orders with server-checked quotes.",
-    body: "Stockzeo executes MVP market orders only after the backend fetches the current quote, validates cash or share ownership, and writes the transaction history.",
-  },
-  {
-    eyebrow: "Portfolio",
-    title: "Cash, holdings, gains, and history stay together.",
-    body: "The dashboard keeps buying power, securities value, realized gains, unrealized gains, watchlists, and recent trades close without turning the app into a dense terminal.",
-  },
-  {
-    eyebrow: "Challenges",
-    title: "Separate bankrolls for focused practice.",
-    body: "Challenge accounts use separate cash, holdings, trades, and leaderboards so a short sprint never muddies your main portfolio history.",
-  },
+const trustPoints = [
+  "Virtual currency only",
+  "No brokerage account required",
+  "Beginner friendly",
+  "Safe practice environment",
+  "Built for education",
 ];
 
-const trustItems = [
-  "Supabase Auth sessions",
-  "Row-level security per user",
-  "Server-side trade validation",
-  "No brokerage or real cash movement",
+const communityFeed = [
+  "Armaan beat 92% of traders this month.",
+  "Computer Science Club challenge has 86 members.",
+  "Finance League Season 2 starts Monday.",
+  "Maya moved into first place after a clean earnings trade.",
 ];
 
 function cn(...values: Array<string | false | null | undefined>) {
@@ -411,23 +409,50 @@ export default function PublicAuthLanding({
         </div>
       </section>
 
-      <section className="border-b border-[#d9ddcf] bg-[#f5f2ea] px-5 py-16 sm:px-8 lg:px-10">
+      <section className="border-b border-[#d9ddcf] bg-[#fbfaf5] px-5 py-16 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-7xl">
           <div className="max-w-2xl">
-            <h2 className="mt-3 text-4xl font-extrabold tracking-normal text-[#111913]">
-              Enough structure to learn, not so much that it gets in the way.
+            <h2 className="text-4xl font-extrabold tracking-normal text-[#111913]">
+              Three steps, then you are in the market.
             </h2>
           </div>
-          <div className="mt-9 grid gap-4 md:grid-cols-3">
-            {featureCards.map((card) => (
+          <div className="mt-10 grid gap-5 lg:grid-cols-3">
+            {howItWorksSteps.map((item, index) => (
               <article
-                className="rounded-md border border-[#d9ddcf] bg-[#fbfaf5] p-5 shadow-[0_1px_0_rgba(17,25,19,0.05)]"
-                key={card.title}
+                className="rounded-md bg-[#f5f2ea] p-5 shadow-[0_18px_45px_rgba(17,25,19,0.07)]"
+                key={item.title}
               >
-                <Image alt="" className="h-12 w-12" src={card.icon} />
-                <h3 className="mt-5 text-xl font-extrabold">{card.title}</h3>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-[#101b2d] text-sm font-extrabold text-white">
+                    {item.step}
+                  </span>
+                  {index === 0 ? (
+                    <span className="animate-[stockBuy_3s_ease-in-out_infinite] rounded-md bg-emerald-300 px-3 py-2 text-xs font-extrabold text-[#07130f]">
+                      Buy AAPL
+                    </span>
+                  ) : null}
+                  {index === 1 ? (
+                    <span className="flex h-12 w-24 items-end gap-1">
+                      {[24, 31, 28, 39, 52].map((height, barIndex) => (
+                        <span
+                          className="block w-full rounded-t bg-[#20c997]"
+                          key={`${height}-${barIndex}`}
+                          style={{ height }}
+                        />
+                      ))}
+                    </span>
+                  ) : null}
+                  {index === 2 ? (
+                    <span className="animate-[rankLift_3.4s_ease-in-out_infinite] rounded-md bg-white px-3 py-2 text-xs font-extrabold text-[#101b2d] shadow-sm">
+                      #18 to #11
+                    </span>
+                  ) : null}
+                </div>
+                <h3 className="mt-8 text-2xl font-extrabold text-[#111913]">
+                  {item.title}
+                </h3>
                 <p className="mt-3 text-base font-semibold leading-7 text-[#59625a]">
-                  {card.body}
+                  {item.body}
                 </p>
               </article>
             ))}
@@ -435,46 +460,185 @@ export default function PublicAuthLanding({
         </div>
       </section>
 
-      <section className="bg-[#101b2d] px-5 py-16 text-white sm:px-8 lg:px-10">
-        <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.82fr_1.18fr]">
-          <div className="max-w-xl">
-            <p className="text-sm font-extrabold uppercase tracking-[0.16em] text-emerald-200">
-              Built for MVP discipline
-            </p>
-            <h2 className="mt-3 text-4xl font-extrabold tracking-normal">
-              A compact workflow for learning the market without risking cash.
+      <section className="border-b border-[#d9ddcf] bg-[#f5f2ea] px-5 py-16 sm:px-8 lg:px-10">
+        <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.86fr_1.14fr] lg:items-center">
+          <div>
+            <h2 className="max-w-xl text-4xl font-extrabold leading-tight tracking-normal text-[#111913]">
+              Trade against your campus.
             </h2>
-            <p className="mt-4 text-base font-semibold leading-7 text-white/66">
-              Stockzeo keeps the first version focused: authentication, paper
-              portfolios, stock search, market data, watchlists, challenges,
-              achievements, and clean routes for deployment.
+            <p className="mt-5 max-w-xl text-lg font-semibold leading-8 text-[#59625a]">
+              Join public and private investing competitions with friends,
+              clubs, classes, and universities.
             </p>
-            <div className="mt-7 grid gap-3 sm:grid-cols-2">
-              {trustItems.map((item) => (
+            <div className="mt-8 grid gap-3 sm:grid-cols-2">
+              {liveCompetitionStats.map((stat) => (
                 <div
-                  className="rounded-md border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-extrabold text-white/78"
-                  key={item}
+                  className="rounded-md bg-white px-4 py-4 shadow-[0_18px_44px_rgba(17,25,19,0.08)]"
+                  key={stat.label}
                 >
-                  {item}
+                  <p className="text-2xl font-extrabold text-[#111913]">
+                    {stat.value}
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-[#59625a]">
+                    {stat.label}
+                  </p>
                 </div>
               ))}
             </div>
           </div>
-          <div className="grid gap-4">
-            {workflowSections.map((section) => (
-              <article
-                className="rounded-md border border-white/10 bg-white/[0.04] p-5"
-                key={section.title}
+
+          <div className="rounded-md bg-[#101b2d] p-4 text-white shadow-[0_28px_80px_rgba(16,27,45,0.22)] sm:p-5">
+            <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+              <div className="rounded-md bg-white/[0.06] p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-bold text-emerald-200">
+                      Spring Trading Challenge
+                    </p>
+                    <h3 className="mt-1 text-2xl font-extrabold">
+                      UConn leaderboard
+                    </h3>
+                  </div>
+                  <div className="rounded-md bg-emerald-300 px-3 py-2 text-sm font-extrabold text-[#07130f]">
+                    Live
+                  </div>
+                </div>
+
+                <div className="mt-5 space-y-3">
+                  {campusLeaders.map((leader, index) => (
+                    <div
+                      className={cn(
+                        "flex items-center gap-3 rounded-md bg-white/[0.07] p-3",
+                        index === 1 && "animate-[rankLift_3.6s_ease-in-out_infinite]"
+                      )}
+                      key={leader.name}
+                    >
+                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#f5f2ea] text-sm font-extrabold text-[#101b2d]">
+                        {leader.avatar}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-extrabold">
+                          {leader.name}
+                        </p>
+                        <p className="text-xs font-bold text-white/52">
+                          {leader.school} · {leader.move}
+                        </p>
+                      </div>
+                      <p className="text-base font-extrabold text-emerald-200">
+                        {leader.gain}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-4">
+                <div className="rounded-md bg-white/[0.06] p-4">
+                  <h3 className="text-lg font-extrabold">Trending universities</h3>
+                  <div className="mt-4 space-y-3">
+                    {universities.map((school, index) => (
+                      <div className="flex items-center justify-between" key={school}>
+                        <span className="text-sm font-bold text-white/72">
+                          {school}
+                        </span>
+                        <span className="h-2 w-24 overflow-hidden rounded-full bg-white/10">
+                          <span
+                            className="block h-full rounded-full bg-emerald-300"
+                            style={{ width: `${88 - index * 13}%` }}
+                          />
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-md bg-white/[0.06] p-4">
+                  <h3 className="text-lg font-extrabold">Rank movement</h3>
+                  <div className="mt-4 flex items-end gap-2">
+                    {[36, 48, 42, 60, 72, 64, 86].map((height, index) => (
+                      <span
+                        className="block w-full rounded-t bg-emerald-300/80"
+                        key={`${height}-${index}`}
+                        style={{ height }}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-4 text-sm font-bold text-white/58">
+                    Streaks, weekly gains, and challenge rank update as trades land.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-b border-[#d9ddcf] bg-[#fbfaf5] px-5 py-16 sm:px-8 lg:px-10">
+        <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-center">
+          <div>
+            <h2 className="text-4xl font-extrabold tracking-normal text-[#111913]">
+              Learn without financial risk.
+            </h2>
+            <p className="mt-5 max-w-2xl text-lg font-semibold leading-8 text-[#59625a]">
+              Stockzeo uses virtual currency only. There is no brokerage
+              account, no real cash movement, and no pressure to learn by making
+              expensive mistakes.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {trustPoints.map((point) => (
+              <div
+                className="rounded-md bg-[#101b2d] px-5 py-4 text-base font-extrabold text-white shadow-[0_16px_38px_rgba(16,27,45,0.16)]"
+                key={point}
               >
-                <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-200">
-                  {section.eyebrow}
-                </p>
-                <h3 className="mt-3 text-2xl font-extrabold">{section.title}</h3>
-                <p className="mt-3 text-sm font-semibold leading-6 text-white/62">
-                  {section.body}
-                </p>
-              </article>
+                {point}
+              </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-[#f5f2ea] px-5 py-16 sm:px-8 lg:px-10">
+        <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
+          <div>
+            <h2 className="text-4xl font-extrabold tracking-normal text-[#111913]">
+              Investing is better with competition.
+            </h2>
+            <p className="mt-5 text-base font-semibold leading-7 text-[#59625a]">
+              Activity feeds, club challenges, reactions, profiles, and rank
+              movement make paper trading feel alive instead of lonely.
+            </p>
+          </div>
+          <div className="rounded-md bg-white p-5 shadow-[0_24px_70px_rgba(17,25,19,0.1)]">
+            <div className="flex items-center justify-between gap-4">
+              <h3 className="text-2xl font-extrabold text-[#111913]">
+                Campus activity
+              </h3>
+              <span className="rounded-md bg-[#e3faf2] px-3 py-2 text-sm font-extrabold text-[#126b53]">
+                216 reactions
+              </span>
+            </div>
+            <div className="mt-5 space-y-3">
+              {communityFeed.map((item, index) => (
+                <div
+                  className="rounded-md bg-[#f5f2ea] px-4 py-3"
+                  key={item}
+                >
+                  <div className="flex gap-3">
+                    <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#101b2d] text-xs font-extrabold text-white">
+                      {index + 1}
+                    </div>
+                    <div>
+                      <p className="text-sm font-extrabold text-[#111913]">
+                        {item}
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-[#59625a]">
+                        Comments, reactions, and rank changes update the story.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
