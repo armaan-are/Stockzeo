@@ -16,6 +16,19 @@ export default async function LoginPage({
   const resolvedSearchParams = await searchParams;
   const mode = resolvedSearchParams?.mode === "signup" ? "signup" : "login";
   const nextPath = sanitizeReturnPath(resolvedSearchParams?.next ?? null);
+  const authDestination =
+    resolvedSearchParams?.next && nextPath.startsWith("/trade")
+      ? "trade stocks"
+      : resolvedSearchParams?.next && nextPath.startsWith("/challenges")
+        ? "compete in challenges"
+        : resolvedSearchParams?.next && nextPath.startsWith("/friends")
+          ? "see your friends list"
+          : resolvedSearchParams?.next &&
+              (nextPath.startsWith("/account") || nextPath.startsWith("/portfolio"))
+            ? "manage your account"
+            : resolvedSearchParams?.next && nextPath.startsWith("/settings")
+              ? "view settings"
+              : undefined;
   const current =
     nextPath.startsWith("/trade")
       ? "trade"
@@ -39,6 +52,7 @@ export default async function LoginPage({
 
   return (
     <PublicAuthWithSidebar
+      authDestination={authDestination}
       authError={authError}
       current={current}
       initialMode={mode}

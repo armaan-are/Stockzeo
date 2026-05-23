@@ -1,5 +1,6 @@
 import { logout } from "@/app/auth/actions";
 import AppSidebar from "@/components/app-sidebar";
+import { AppContent } from "@/components/content-container";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
@@ -54,7 +55,7 @@ export default async function AchievementsPage() {
     <main className="min-h-screen bg-[#0B1426] pb-24 text-white font-bold lg:pb-0">
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="achievements" />
-        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+        <AppContent>
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
@@ -111,7 +112,7 @@ export default async function AchievementsPage() {
               </p>
             ) : null}
           </section>
-        </div>
+        </AppContent>
       </div>
     </main>
   );

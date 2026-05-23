@@ -1,4 +1,5 @@
 import ResetPasswordForm from "@/app/reset-password/reset-password-form";
+import { ContentContainer } from "@/components/content-container";
 import logo from "@/images/logo.png";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import Image from "next/image";
@@ -26,7 +27,7 @@ export default async function ResetPasswordPage() {
   return (
     <main className="min-h-screen bg-[#f5f2ea] text-[#111913]">
       <section className="min-h-screen border-b border-[#d9ddcf] bg-[#101b2d] text-white">
-        <div className="mx-auto grid min-h-screen max-w-7xl gap-10 px-5 py-7 sm:px-8 lg:grid-cols-[1fr_460px] lg:px-10 lg:py-10">
+        <ContentContainer className="grid min-h-screen gap-10 py-7 lg:grid-cols-[1fr_460px] lg:py-10" width="marketing">
           <div className="flex flex-col">
             <header className="flex items-center justify-between gap-5">
               <Link className="inline-flex items-center" href="/">
@@ -63,7 +64,7 @@ export default async function ResetPasswordPage() {
               Resetting password for {user.email ?? "your account"}.
             </p>
           </aside>
-        </div>
+        </ContentContainer>
       </section>
     </main>
   );

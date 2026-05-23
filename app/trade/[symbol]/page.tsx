@@ -2,6 +2,7 @@ import { logout } from "@/app/auth/actions";
 import ChallengeModeBar from "@/app/trade/challenge-mode-bar";
 import TradeDesk from "@/app/trade/trade-desk";
 import AppSidebar from "@/components/app-sidebar";
+import { ContentContainer } from "@/components/content-container";
 import {
   getChallengeBySlug,
   getChallengeSnapshot,
@@ -92,11 +93,7 @@ export default async function StockTradePage({
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="trade" />
 
-        <div
-          className={`px-5 pb-6 sm:px-8 lg:overflow-y-auto lg:px-10 ${
-            challengeSnapshot ? "pt-0" : "pt-6"
-          }`}
-        >
+        <div className="min-w-0 lg:overflow-y-auto">
           {challengeSnapshot ? (
             <ChallengeModeBar
               challengeSlug={challengeSlug}
@@ -105,6 +102,7 @@ export default async function StockTradePage({
             />
           ) : null}
 
+          <ContentContainer className="py-6">
           <header className="flex items-center justify-between gap-4">
             <div>
               <nav
@@ -147,6 +145,7 @@ export default async function StockTradePage({
             initialAccount={account}
             initialSymbol={selectedSymbol}
           />
+          </ContentContainer>
         </div>
       </div>
     </main>

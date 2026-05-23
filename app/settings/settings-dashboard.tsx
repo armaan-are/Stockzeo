@@ -7,6 +7,7 @@ import {
   updatePassword,
   updateProfile,
 } from "@/app/settings/actions";
+import OnboardingModal from "@/components/onboarding-modal";
 import PasswordRequirements from "@/components/password-requirements";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import type { InputHTMLAttributes, ReactNode } from "react";
@@ -216,6 +217,22 @@ export default function SettingsDashboard({
               </form>
               <FormMessage state={resetState} />
             </div>
+          </div>
+        </section>
+
+        <section className="py-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-bold">Product tour</h2>
+              <p className="mt-2 max-w-xl text-sm font-semibold leading-6 text-zinc-500">
+                Relaunch the StockZeo walkthrough whenever you want a quick
+                refresher on dashboards, watchlists, charts, and paper trades.
+              </p>
+            </div>
+            <OnboardingModal
+              trigger="Open onboarding"
+              triggerClassName="rounded-full border border-white/15 px-4 py-2 text-xs font-black text-zinc-200 transition hover:bg-white/10"
+            />
           </div>
         </section>
 

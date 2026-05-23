@@ -1,6 +1,7 @@
 import { logout } from "@/app/auth/actions";
 import AccountDashboard from "@/app/account/account-dashboard";
 import AppSidebar from "@/components/app-sidebar";
+import { AppContent } from "@/components/content-container";
 import type { FriendProfile, Friendship } from "@/lib/challenges/types";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { getAccountSnapshot } from "@/lib/trading/account";
@@ -72,7 +73,7 @@ export default async function PortfolioPage() {
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="portfolio" />
 
-        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+        <AppContent width="app">
           <header className="flex items-center justify-between gap-4">
             <div>
               <h1 className="text-5xl font-semibold tracking-tight sm:text-6xl">
@@ -111,7 +112,7 @@ export default async function PortfolioPage() {
               userId={user.id}
             />
           )}
-        </div>
+        </AppContent>
       </div>
     </main>
   );

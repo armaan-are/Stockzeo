@@ -1,5 +1,7 @@
 import AppSidebar from "@/components/app-sidebar";
+import { AppContent } from "@/components/content-container";
 import { logout } from "@/app/auth/actions";
+import ChallengeSearchBar from "@/app/challenges/challenge-search-bar";
 import ChallengesDashboard from "@/app/challenges/challenges-dashboard";
 import { formatDisplayName } from "@/lib/challenges/account";
 import type {
@@ -151,7 +153,7 @@ export default async function ChallengesPage() {
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="challenges" />
 
-        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+        <AppContent>
           <header className="flex items-center justify-between gap-4">
             <div>
               <h1 className="text-5xl font-semibold tracking-tight sm:text-6xl">
@@ -167,6 +169,10 @@ export default async function ChallengesPage() {
               </button>
             </form>
           </header>
+
+          <div className="mt-6">
+            <ChallengeSearchBar />
+          </div>
 
           {setupErrors.length ? (
             <section className="mt-10 max-w-3xl border-y border-yellow-400/20 py-6">
@@ -189,7 +195,7 @@ export default async function ChallengesPage() {
               userAchievements={userAchievements}
             />
           )}
-        </div>
+        </AppContent>
       </div>
     </main>
   );

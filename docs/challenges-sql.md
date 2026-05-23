@@ -218,41 +218,41 @@ insert into public.challenge_definitions (
 )
 values (
   'hundred-dollar-heat',
-  '$100 Heat',
-  'Start with one hundred dollars and trade only what this challenge earns.',
-  'A focused paper-trading sprint where every buy and sell is tracked against a separate $100 challenge bankroll. Your main portfolio cash is never touched.',
+  'Starter Heat',
+  'Start with $100 and make every trade count.',
+  'A simple first challenge: trade a separate $100 bankroll and try to finish above where you started. Your main portfolio cash is never touched.',
   100,
   true
 ),
 (
   'earnings-sprint',
   'Earnings Sprint',
-  'Trade a $250 bankroll around large-cap earnings reactions.',
-  'A short-format challenge for practicing disciplined entries around post-earnings momentum. Only the challenge bankroll is used.',
+  'Trade a $250 bankroll around big earnings moves.',
+  'A fast challenge for practicing clear entries after major earnings reactions. Keep position sizes small and protect the challenge bankroll.',
   250,
   true
 ),
 (
   'mega-cap-climb',
   'Mega Cap Climb',
-  'Start with $500 and compete using the most liquid market leaders.',
-  'A lower-noise challenge focused on highly traded companies, steady sizing, and leaderboard consistency.',
+  'Use $500 to climb with the market leaders.',
+  'A steady challenge focused on familiar mega-cap stocks, patient sizing, and consistent leaderboard progress.',
   500,
   true
 ),
 (
   'green-week',
   'Green Week',
-  'Use $150 to finish the week above water.',
-  'A precision challenge built around protecting downside while still finding upside in active names.',
+  'Use $150 to finish the week in the green.',
+  'A simple weekly challenge: protect downside, avoid oversized bets, and try to end the week above your starting bankroll.',
   150,
   true
 ),
 (
   'small-stack-ladder',
   'Small Stack Ladder',
-  'Turn $50 into a bigger stack without adding more cash.',
-  'A strict bankroll challenge where every position has to earn its way into the next trade.',
+  'Turn $50 into the next step up.',
+  'A tiny-bankroll challenge where every win earns room for the next trade. Keep it disciplined and climb one rung at a time.',
   50,
   true
 )

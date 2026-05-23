@@ -1,9 +1,10 @@
+import { ContentContainer } from "@/components/content-container";
 import Link from "next/link";
 
 export default function TermsPage() {
   return (
-    <main className="min-h-screen bg-[#0B1426] px-6 py-16 text-white sm:px-8 lg:px-10">
-      <div className="mx-auto max-w-3xl">
+    <main className="min-h-screen bg-[#0B1426] py-16 text-white">
+      <ContentContainer width="form">
         <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-300">
           Terms
         </p>
@@ -32,7 +33,7 @@ export default function TermsPage() {
         >
           Back to app
         </Link>
-      </div>
+      </ContentContainer>
     </main>
   );
 }

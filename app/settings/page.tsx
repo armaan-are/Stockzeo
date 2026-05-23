@@ -1,4 +1,5 @@
 import AppSidebar from "@/components/app-sidebar";
+import { AppContent } from "@/components/content-container";
 import { logout } from "@/app/auth/actions";
 import SettingsDashboard from "@/app/settings/settings-dashboard";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
@@ -43,7 +44,7 @@ export default async function SettingsPage() {
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="settings" />
 
-        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+        <AppContent width="settings">
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
@@ -85,7 +86,7 @@ export default async function SettingsPage() {
               watchlistCount={watchlistResult.data?.length ?? 0}
             />
           )}
-        </div>
+        </AppContent>
       </div>
     </main>
   );

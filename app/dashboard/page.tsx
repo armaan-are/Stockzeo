@@ -2,7 +2,9 @@ import { logout } from "@/app/auth/actions";
 import AddCashButton from "@/components/add-cash-button";
 import AppSidebar from "@/components/app-sidebar";
 import CashOutButton from "@/components/cash-out-button";
+import { ContentContainer } from "@/components/content-container";
 import DashboardMoversCard from "@/components/dashboard-movers-card";
+import OnboardingModal from "@/components/onboarding-modal";
 import PerformanceChart from "@/components/performance-chart";
 import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
 import StockSearchBar from "@/components/stock-search-bar";
@@ -18,6 +20,7 @@ type UserProfile = {
   "Last Name": string | null;
   age: number | null;
   email: string | null;
+  has_completed_onboarding: boolean | null;
   role: string | null;
 };
 
@@ -302,7 +305,7 @@ export default async function DashboardPage({
   ] = await Promise.all([
     supabase
       .from("users")
-      .select('"First Name","Last Name",email,age,role')
+      .select('"First Name","Last Name",email,age,role,has_completed_onboarding')
       .eq("auth_user_id", user.id)
       .maybeSingle(),
     supabase
@@ -443,6 +446,7 @@ export default async function DashboardPage({
     trades: chartTrades,
   });
   const firstName = profile?.["First Name"]?.trim();
+  const shouldShowOnboarding = profile?.has_completed_onboarding === false;
   const greeting = getGreeting();
   const setupErrors = [
     profileResult.error?.message,
@@ -461,7 +465,8 @@ export default async function DashboardPage({
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="dashboard" />
 
-        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+        <div className="min-w-0 lg:overflow-y-auto">
+          <ContentContainer className="py-6">
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
@@ -830,17 +835,23 @@ export default async function DashboardPage({
               </section>
             </aside>
           </div>
-        </div>
+          </ContentContainer>
 
-        {setupErrors.length ? (
-          <section className="mx-5 mb-6 rounded-2xl border border-yellow-400/20 bg-yellow-400/10 p-5 text-sm text-yellow-100 lg:col-span-2">
-            <p className="font-semibold">Supabase setup still needed</p>
-            <p className="mt-2 text-yellow-100/80">
-              The dashboard is connected, but one or more tables/policies are
-              missing. Create the tables and RLS policies from the steps below.
-            </p>
-          </section>
-        ) : null}
+          <ContentContainer className="pb-6">
+            {setupErrors.length ? (
+              <section className="rounded-2xl border border-yellow-400/20 bg-yellow-400/10 p-5 text-sm text-yellow-100 lg:col-span-2">
+                <p className="font-semibold">Supabase setup still needed</p>
+                <p className="mt-2 text-yellow-100/80">
+                  The dashboard is connected, but one or more tables/policies are
+                  missing. Create the tables and RLS policies from the steps below.
+                </p>
+              </section>
+            ) : null}
+            {!setupErrors.length ? (
+              <OnboardingModal initialOpen={shouldShowOnboarding} />
+            ) : null}
+          </ContentContainer>
+        </div>
       </div>
     </main>
   );

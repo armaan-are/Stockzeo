@@ -2,6 +2,7 @@
 
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { awardAchievement } from "@/lib/achievements/engine";
+import { ensureStarterWatchlist } from "@/lib/onboarding/account";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { assertRateLimit } from "@/lib/security/rate-limit";
 import { sanitizeReturnPath } from "@/lib/security/request";
@@ -144,6 +145,12 @@ export async function ensureAuthenticatedUserSetup(supabase: SupabaseClient) {
     return portfolioError;
   }
 
+  const watchlistError = await ensureStarterWatchlist(supabase, user.id);
+
+  if (watchlistError) {
+    return watchlistError;
+  }
+
   await awardAchievement(supabase, user.id, "account-opened");
 
   return null;
@@ -188,13 +195,11 @@ export async function login(
   }
 
   if (data.user) {
-    const portfolioError = await ensureStarterPortfolio(supabase, data.user.id);
+    const setupError = await ensureAuthenticatedUserSetup(supabase);
 
-    if (portfolioError) {
-      return { message: portfolioError.message };
+    if (setupError) {
+      return { message: setupError.message };
     }
-
-    await awardAchievement(supabase, data.user.id, "account-opened");
   }
 
   redirect(next);
@@ -279,6 +284,12 @@ export async function signup(
     return { message: portfolioError.message };
   }
 
+  const watchlistError = await ensureStarterWatchlist(supabase, data.user.id);
+
+  if (watchlistError) {
+    return { message: watchlistError.message };
+  }
+
   await awardAchievement(supabase, data.user.id, "account-opened");
 
   redirect(next);
@@ -330,10 +341,10 @@ export async function signInWithProvider(formData: FormData) {
 
 export async function logout() {
   if (!hasSupabaseConfig()) {
-    redirect("/login");
+    redirect("/");
   }
 
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect("/login");
+  redirect("/");
 }

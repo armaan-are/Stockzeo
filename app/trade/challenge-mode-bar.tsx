@@ -1,3 +1,4 @@
+import { ContentContainer } from "@/components/content-container";
 import Link from "next/link";
 
 export default function ChallengeModeBar({
@@ -10,8 +11,8 @@ export default function ChallengeModeBar({
   exitHref?: string;
 }) {
   return (
-    <section className="sticky top-0 z-30 -mx-5 mb-6 bg-emerald-300 px-5 py-4 text-black shadow-2xl shadow-emerald-950/30 sm:-mx-8 sm:px-8 lg:-mx-10 lg:px-10">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <section className="sticky top-0 z-30 bg-emerald-300 py-4 text-black shadow-2xl shadow-emerald-950/30">
+      <ContentContainer className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-black uppercase tracking-[0.18em] text-black/60">
             You are in the challenge
@@ -34,7 +35,7 @@ export default function ChallengeModeBar({
             Exit
           </Link>
         </div>
-      </div>
+      </ContentContainer>
     </section>
   );
 }

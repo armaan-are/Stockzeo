@@ -1,6 +1,7 @@
 import { logout } from "@/app/auth/actions";
 import ChallengeDetail from "@/app/challenges/[slug]/challenge-detail";
 import AppSidebar from "@/components/app-sidebar";
+import { AppContent } from "@/components/content-container";
 import {
   getChallengeBySlug,
   getChallengeSnapshot,
@@ -68,7 +69,7 @@ export default async function ChallengeDetailPage({
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="challenges" />
 
-        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+        <AppContent>
           <header className="flex items-center justify-between gap-4">
             <div>
               <nav
@@ -114,7 +115,7 @@ export default async function ChallengeDetailPage({
           ) : (
             <ChallengeDetail initialSnapshot={snapshot} slug={selectedSlug} />
           )}
-        </div>
+        </AppContent>
       </div>
     </main>
   );

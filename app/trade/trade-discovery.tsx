@@ -29,11 +29,7 @@ type TrendingStock = {
 
 type SpotlightStock = TrendingStock;
 
-type DiscoveryRailStock = {
-  reason: string;
-  sector: string;
-  symbol: string;
-};
+type DiscoveryRailStock = TrendingStock;
 
 type NewsItem = {
   datetime: number;
@@ -129,6 +125,8 @@ function getMiniPath(values: number[]) {
 
 const railScrollbarClass =
   "overflow-x-auto pb-4 [scrollbar-color:rgba(148,163,184,0.42)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/40 [&::-webkit-scrollbar-thumb]:border [&::-webkit-scrollbar-thumb]:border-transparent hover:[&::-webkit-scrollbar-thumb]:bg-slate-300/55";
+const discoveryCardClass =
+  "min-w-[240px] rounded-[12px] border border-white/10 bg-white/[0.04] p-4 transition hover:bg-white/[0.07]";
 
 export default function TradeDiscovery({
   challengeSlug,
@@ -326,7 +324,7 @@ export default function TradeDiscovery({
             {spotlight.length ? (
               spotlight.map((stock) => (
                 <Link
-                  className="min-w-[240px] rounded-[12px] border border-white/10 bg-white/[0.04] p-4 transition hover:bg-white/[0.07]"
+                  className={discoveryCardClass}
                   href={tradeHref(stock.symbol)}
                   key={`${stock.symbol}-spotlight`}
                 >
@@ -391,16 +389,44 @@ export default function TradeDiscovery({
                 <div className={`mt-3 flex gap-3 ${railScrollbarClass}`}>
                   {stocks.map((stock) => (
                     <Link
-                      className="min-w-[172px] rounded-[10px] border border-white/10 bg-white/[0.04] p-4 transition hover:bg-white/[0.08]"
+                      className={discoveryCardClass}
                       href={tradeHref(stock.symbol)}
                       key={`${railName}-${stock.symbol}`}
                     >
-                      <p className="text-lg font-black">{stock.symbol}</p>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-[9px] bg-white">
+                          {stock.logo ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              alt=""
+                              className="h-full w-full object-contain p-1"
+                              src={stock.logo}
+                            />
+                          ) : (
+                            <span className="text-sm font-black text-black">
+                              {stock.symbol.slice(0, 2)}
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className={`text-xs font-black ${
+                            stock.changePercent >= 0
+                              ? "text-emerald-300"
+                              : "text-red-300"
+                          }`}
+                        >
+                          {formatPercent(stock.changePercent)}
+                        </p>
+                      </div>
+                      <p className="mt-4 text-lg font-black">{stock.symbol}</p>
                       <p className="mt-1 truncate text-xs font-bold text-zinc-500">
+                        {stock.name}
+                      </p>
+                      <p className="mt-3 text-sm font-bold text-zinc-300">
                         {stock.sector}
                       </p>
-                      <p className="mt-4 line-clamp-2 text-xs font-semibold leading-5 text-zinc-400">
-                        {stock.reason}
+                      <p className="mt-1 text-sm font-black">
+                        {formatCurrency(stock.price)}
                       </p>
                     </Link>
                   ))}

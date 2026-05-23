@@ -1,3 +1,4 @@
+import { ContentContainer } from "@/components/content-container";
 import logo from "@/images/logo.png";
 import Image from "next/image";
 import Link from "next/link";
@@ -5,7 +6,7 @@ import Link from "next/link";
 export default function NotFound() {
   return (
     <main className="min-h-screen bg-[#101b2d] text-white">
-      <section className="mx-auto flex min-h-screen max-w-7xl flex-col px-5 py-7 sm:px-8 lg:px-10">
+      <ContentContainer className="flex min-h-screen flex-col py-7" width="marketing">
         <header className="flex items-center justify-between gap-5">
           <Link href="/">
             <Image alt="StockZeo" className="h-auto w-40" priority src={logo} />
@@ -50,8 +51,7 @@ export default function NotFound() {
             </div>
           </div>
         </div>
-      </section>
+      </ContentContainer>
     </main>
   );
 }
-

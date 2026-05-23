@@ -1,3 +1,4 @@
+import { ContentContainer } from "@/components/content-container";
 import logo from "@/images/logo.png";
 import Image from "next/image";
 import Link from "next/link";
@@ -27,8 +28,8 @@ const exclusions = [
 export default function AboutPage() {
   return (
     <main className="min-h-screen bg-[#f5f2ea] text-[#111913]">
-      <section className="bg-[#101b2d] px-5 py-7 text-white sm:px-8 lg:px-10">
-        <div className="mx-auto max-w-7xl">
+      <section className="bg-[#101b2d] py-7 text-white">
+        <ContentContainer width="marketing">
           <header className="flex items-center justify-between gap-5">
             <Link href="/">
               <Image alt="StockZeo" className="h-auto w-40" priority src={logo} />
@@ -59,11 +60,11 @@ export default function AboutPage() {
               clear account history.
             </p>
           </div>
-        </div>
+        </ContentContainer>
       </section>
 
-      <section className="px-5 py-16 sm:px-8 lg:px-10">
-        <div className="mx-auto max-w-7xl">
+      <section className="py-16">
+        <ContentContainer width="marketing">
           <div className="grid gap-4 md:grid-cols-3">
             {pillars.map((pillar) => (
               <article
@@ -99,9 +100,8 @@ export default function AboutPage() {
               </div>
             </aside>
           </div>
-        </div>
+        </ContentContainer>
       </section>
     </main>
   );
 }
-

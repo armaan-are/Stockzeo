@@ -1,3 +1,4 @@
+import { ContentContainer } from "@/components/content-container";
 import logo from "@/images/logo.png";
 import Image from "next/image";
 import Link from "next/link";
@@ -5,7 +6,7 @@ import Link from "next/link";
 export default function SiteFooter() {
   return (
     <footer className="border-t border-white/10 bg-[#08111f] text-white">
-      <div className="mx-auto grid max-w-7xl gap-10 px-6 py-10 sm:px-8 lg:grid-cols-[1.2fr_1fr] lg:px-10">
+      <ContentContainer className="grid gap-10 py-10 lg:grid-cols-[1.2fr_1fr]" width="marketing">
         <div className="max-w-xl">
           <Link className="inline-flex items-center gap-4" href="/dashboard">
             <Image alt="StockZeo" className="h-auto w-36" src={logo} />
@@ -59,7 +60,7 @@ export default function SiteFooter() {
             </div>
           </div>
         </div>
-      </div>
+      </ContentContainer>
     </footer>
   );
 }

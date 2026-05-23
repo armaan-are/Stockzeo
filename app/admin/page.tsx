@@ -1,5 +1,6 @@
 import { logout } from "@/app/auth/actions";
 import AppSidebar from "@/components/app-sidebar";
+import { AppContent } from "@/components/content-container";
 import { requireAdmin } from "@/lib/admin/access";
 import { getMarketNews } from "@/lib/market/finnhub";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
@@ -81,7 +82,7 @@ export default async function AdminPage() {
     <main className="min-h-screen bg-[#050a12] pb-24 text-white font-bold lg:pb-0">
       <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
         <AppSidebar current="admin" showAdmin />
-        <div className="px-5 py-6 sm:px-8 lg:overflow-y-auto lg:px-10">
+        <AppContent>
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-6">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-300">
@@ -126,7 +127,7 @@ export default async function AdminPage() {
             </section>
             <AdminTable title="Admin audit log" rows={auditResult.data ?? []} />
           </section>
-        </div>
+        </AppContent>
       </div>
     </main>
   );
