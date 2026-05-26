@@ -1,6 +1,6 @@
 # Stockzeo Icon System
 
-The UI icon family is true-alpha pixel-art PNG artwork designed on a `16 x 16` grid. It follows the generated pixel-art concept in [`previews/stockzeo-pixel-concept.png`](./previews/stockzeo-pixel-concept.png) and uses `image-rendering: pixelated` in the application at enlarged sizes.
+The UI icon family is true-alpha pixel-art PNG artwork designed on a `16 x 16` grid. It follows the generated pixel-art concept in [`previews/stockzeo-pixel-concept.png`](./previews/stockzeo-pixel-concept.png) and uses `image-rendering: pixelated` in the application. Sidebar and contextual icons are displayed at `32px`; dashboard action icons are displayed at `48px`.
 
 ## Palette
 
@@ -29,6 +29,10 @@ The UI icon family is true-alpha pixel-art PNG artwork designed on a `16 x 16` g
 | `action-history.png` | Dashboard Quick Actions: History card and Recent activity heading |
 | `context-balance.png` | Dashboard Securities Balance heading |
 | `context-gain.png` / `context-loss.png` | Dashboard daily movement pill |
+| `rule-bankroll.png` | Challenge rules: starting bankroll |
+| `rule-no-deposits.png` | Challenge rules: no outside deposits |
+| `rule-trade-log.png` | Challenge rules: tracked trades |
+| `rule-restrictions.png` | Challenge rules: restricted experience |
 
 ## Proposed Placements
 

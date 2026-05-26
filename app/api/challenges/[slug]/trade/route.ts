@@ -1,5 +1,6 @@
 import { apiOk } from "@/lib/api/responses";
 import { awardAchievement } from "@/lib/achievements/engine";
+import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
 import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
 import {
   executeChallengeTrade,
@@ -7,6 +8,7 @@ import {
   getChallengeSnapshot,
 } from "@/lib/challenges/account";
 import { revalidatePath } from "next/cache";
+import { createServiceClient } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
 
@@ -50,30 +52,36 @@ export async function POST(
     }
 
     const { supabase, user } = auth;
+    const service = createServiceClient();
+    await ensurePrimaryCampusMembership(service, user);
+    const campus = await getCampusStatus(service, user);
 
-    const challenge = await getChallengeBySlug(supabase, slug);
+    const challenge = await getChallengeBySlug(service, slug, campus.campus?.id);
 
     if (!challenge || !challenge.is_active) {
       throw new Error("Challenge is not available.");
     }
 
     const execution = await executeChallengeTrade({
+      campusId: campus.campus?.id,
       challenge,
       dollarAmount: Number(body.dollarAmount),
       orderMode,
       quantity: Number(body.quantity),
       side,
-      supabase,
+      service,
       symbol,
       userId: user.id,
     });
     const snapshot = await getChallengeSnapshot({
+      campusId: campus.campus?.id,
       challenge,
-      supabase,
+      service,
+      session: supabase,
       userId: user.id,
     });
 
-    await awardAchievement(supabase, user.id, "challenge-trader");
+    await awardAchievement(service, user.id, "challenge-trader");
 
     revalidatePath("/challenges");
     revalidatePath(`/challenges/${slug}`);

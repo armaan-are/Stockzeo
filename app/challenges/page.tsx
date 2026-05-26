@@ -1,16 +1,21 @@
-import AppSidebar from "@/components/app-sidebar";
-import { AppContent } from "@/components/content-container";
 import { logout } from "@/app/auth/actions";
 import ChallengeSearchBar from "@/app/challenges/challenge-search-bar";
 import ChallengesDashboard from "@/app/challenges/challenges-dashboard";
-import { formatDisplayName } from "@/lib/challenges/account";
+import AppSidebar from "@/components/app-sidebar";
+import { AppContent } from "@/components/content-container";
+import {
+  ensurePrimaryCampusMembership,
+  getCampusStatus,
+  type CampusStatus,
+} from "@/lib/campus/account";
+import { getChallengeSnapshot } from "@/lib/challenges/account";
 import type {
   ChallengeAccount,
   ChallengeDefinition,
   ChallengeLeaderboardEntry,
-  FriendProfile,
 } from "@/lib/challenges/types";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -29,167 +34,103 @@ type UserAchievement = {
 };
 
 export default async function ChallengesPage() {
-  if (!hasSupabaseConfig()) {
-    redirect("/login");
-  }
+  if (!hasSupabaseConfig()) redirect("/login");
+  const session = await createClient();
+  const { data: { user } } = await session.auth.getUser();
+  if (!user) redirect("/login");
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const [
-    challengesResult,
-    accountsResult,
-    allAccountsResult,
-    achievementsResult,
-    userAchievementsResult,
-  ] = await Promise.all([
-    supabase
-      .from("challenge_definitions")
-      .select(
-        "id,slug,title,subtitle,description,starting_cash,starts_at,ends_at,is_active,created_at"
-      )
-      .eq("is_active", true)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("challenge_accounts")
-      .select(
-        "id,challenge_id,user_id,cash_balance,starting_cash,total_value,realized_gain_loss,unrealized_gain_loss,created_at,updated_at"
-      )
-      .eq("user_id", user.id),
-    supabase
-      .from("challenge_accounts")
-      .select(
-        "id,challenge_id,user_id,cash_balance,starting_cash,total_value,realized_gain_loss,unrealized_gain_loss,created_at,updated_at"
-      )
-      .order("total_value", { ascending: false })
-      .limit(100),
-    supabase
-      .from("achievements")
-      .select("id,name,description,icon,display_order")
-      .order("display_order", { ascending: true }),
-    supabase
-      .from("user_achievements")
-      .select("achievement_id,achieved_at")
-      .eq("user_id", user.id),
-  ]);
-  const setupErrors = [
-    challengesResult.error?.message,
-    accountsResult.error?.message,
-    allAccountsResult.error?.message,
-    achievementsResult.error?.message,
-    userAchievementsResult.error?.message,
-  ].filter(Boolean);
-  const challenges = (challengesResult.data ?? []) as ChallengeDefinition[];
-  const accounts = (accountsResult.data ?? []) as ChallengeAccount[];
-  const allAccounts = (allAccountsResult.data ?? []) as ChallengeAccount[];
-  const achievements = (achievementsResult.data ?? []) as Achievement[];
-  const userAchievements = (userAchievementsResult.data ??
-    []) as UserAchievement[];
-  const profileIds = allAccounts
-    .map((account) => account.user_id)
-    .filter((id): id is string => Boolean(id));
-  const profilesResult = profileIds.length
-    ? await supabase
-        .from("friend_profiles")
-        .select('auth_user_id,email,"First Name","Last Name"')
-        .in("auth_user_id", profileIds)
-    : { data: [], error: null };
-  const profiles = new Map(
-    ((profilesResult.data ?? []) as FriendProfile[])
-      .filter((profile) => profile.auth_user_id)
-      .map((profile) => [profile.auth_user_id as string, profile])
-  );
-  const leaderboardEntries = allAccounts
-    .map((account) => {
-      const startingCash = Number(account.starting_cash ?? 100);
-      const totalEquity = Number(account.total_value ?? startingCash);
-      const gainLoss = totalEquity - startingCash;
-
-      return {
-        challengeId: account.challenge_id,
-        displayName: formatDisplayName(
-          account.user_id ? profiles.get(account.user_id) : undefined
-        ),
-        gainLoss,
-        gainLossPercent:
-          startingCash > 0 ? Number(((gainLoss / startingCash) * 100).toFixed(2)) : 0,
-        rank: 0,
-        totalEquity,
-        userId: account.user_id ?? "",
-      };
-    });
+  let setupError = "";
+  let challenges: ChallengeDefinition[] = [];
+  let achievements: Achievement[] = [];
+  let userAchievements: UserAchievement[] = [];
+  let campusStatus: CampusStatus | null = null;
+  const accountsByChallengeId = new Map<number, ChallengeAccount>();
   const leaderboardsByChallengeId = new Map<number, ChallengeLeaderboardEntry[]>();
 
-  challenges.forEach((challenge) => {
-    leaderboardsByChallengeId.set(
-      challenge.id,
-      leaderboardEntries
-        .filter((entry) => entry.challengeId === challenge.id)
-        .sort((left, right) => right.totalEquity - left.totalEquity)
-        .map((entry, index) => ({
-          displayName: entry.displayName,
-          gainLoss: entry.gainLoss,
-          gainLossPercent: entry.gainLossPercent,
-          rank: index + 1,
-          totalEquity: entry.totalEquity,
-          userId: entry.userId,
-        }))
+  try {
+    const service = createServiceClient();
+    await ensurePrimaryCampusMembership(service, user);
+    campusStatus = await getCampusStatus(service, user);
+    const [challengeResult, achievementsResult, userAchievementsResult] =
+      await Promise.all([
+        service
+          .from("challenge_definitions")
+          .select(
+            "id,slug,title,subtitle,description,starting_cash,starts_at,ends_at,is_active,created_at,kind,scope,cadence,scoring_mode,rules,allowed_symbols,achievement_slug"
+          )
+          .eq("is_active", true)
+          .order("created_at", { ascending: false }),
+        service
+          .from("achievements")
+          .select("id,name,description,icon,display_order")
+          .order("display_order", { ascending: true }),
+        service
+          .from("user_achievements")
+          .select("achievement_id,achieved_at")
+          .eq("user_id", user.id),
+      ]);
+
+    if (challengeResult.error || achievementsResult.error || userAchievementsResult.error) {
+      throw new Error(
+        challengeResult.error?.message ||
+          achievementsResult.error?.message ||
+          userAchievementsResult.error?.message
+      );
+    }
+
+    challenges = (challengeResult.data ?? []).filter(
+      (challenge) => challenge.scope !== "campus" || campusStatus?.campus
+    ) as ChallengeDefinition[];
+    achievements = (achievementsResult.data ?? []) as Achievement[];
+    userAchievements = (userAchievementsResult.data ?? []) as UserAchievement[];
+    const snapshots = await Promise.all(
+      challenges.map(async (challenge) => ({
+        challenge,
+        snapshot: await getChallengeSnapshot({
+          campusId: campusStatus?.campus?.id,
+          challenge,
+          service,
+          session,
+          userId: user.id,
+        }),
+      }))
     );
-  });
-  const accountsByChallengeId = new Map(
-    accounts
-      .filter((account) => account.challenge_id)
-      .map((account) => [account.challenge_id as number, account])
-  );
+
+    snapshots.forEach(({ challenge, snapshot }) => {
+      if (snapshot.account) accountsByChallengeId.set(challenge.id, snapshot.account);
+      leaderboardsByChallengeId.set(challenge.id, snapshot.globalLeaderboard);
+    });
+  } catch (error) {
+    setupError = error instanceof Error ? error.message : "Challenge data unavailable.";
+  }
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white font-bold">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current="challenges" />
-
         <AppContent>
           <header className="flex items-center justify-between gap-4">
-            <div>
-              <h1 className="text-5xl font-semibold tracking-tight sm:text-6xl">
-                Challenges
-              </h1>
-            </div>
+            <h1 className="text-5xl font-semibold tracking-tight sm:text-6xl">Challenges</h1>
             <form action={logout}>
-              <button
-                className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/10"
-                type="submit"
-              >
+              <button className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/10" type="submit">
                 Logout
               </button>
             </form>
           </header>
-
-          <div className="mt-6">
-            <ChallengeSearchBar />
-          </div>
-
-          {setupErrors.length ? (
+          <div className="mt-6"><ChallengeSearchBar /></div>
+          {setupError ? (
             <section className="mt-10 max-w-3xl border-y border-yellow-400/20 py-6">
-              <p className="text-lg font-black text-yellow-100">
-                Challenge tables are not ready yet.
-              </p>
+              <p className="text-lg font-black text-yellow-100">Challenge arenas are not ready yet.</p>
               <p className="mt-3 text-sm font-semibold leading-6 text-yellow-100/80">
-                Run the SQL in docs/challenges-sql.md, then refresh this page.
+                Apply the latest Supabase migrations and configure the service-role server secret.
               </p>
-              <p className="mt-4 text-xs font-bold text-yellow-100/70">
-                {setupErrors.join(" ")}
-              </p>
+              <p className="mt-4 text-xs font-bold text-yellow-100/70">{setupError}</p>
             </section>
           ) : (
             <ChallengesDashboard
               accountsByChallengeId={accountsByChallengeId}
               achievements={achievements}
+              campusStatus={campusStatus}
               challenges={challenges}
               leaderboardsByChallengeId={leaderboardsByChallengeId}
               userAchievements={userAchievements}

@@ -1,6 +1,8 @@
 import { apiError, apiOk } from "@/lib/api/responses";
+import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
 import { sanitizeSearchTerm } from "@/lib/security/request";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +34,12 @@ export async function GET(request: Request) {
       return apiOk({ results: [] });
     }
 
-    const { data, error } = await supabase
+    const service = createServiceClient();
+    await ensurePrimaryCampusMembership(service, user);
+    const campus = await getCampusStatus(service, user);
+    const { data, error } = await service
       .from("challenge_definitions")
-      .select("id,slug,title,subtitle,description,starting_cash,ends_at,is_active")
+      .select("id,slug,title,subtitle,description,starting_cash,ends_at,is_active,kind,scope,cadence")
       .eq("is_active", true)
       .or(
         `title.ilike.%${cleanQuery}%,subtitle.ilike.%${cleanQuery}%,description.ilike.%${cleanQuery}%`
@@ -46,7 +51,11 @@ export async function GET(request: Request) {
       throw new Error(error.message);
     }
 
-    return apiOk({ results: data ?? [] });
+    return apiOk({
+      results: (data ?? []).filter(
+        (challenge) => challenge.scope !== "campus" || campus.campus
+      ),
+    });
   } catch (error) {
     return apiError(
       error instanceof Error ? error.message : "Unable to search challenges.",

@@ -70,7 +70,7 @@ export default async function PortfolioPage() {
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white font-bold">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current="portfolio" />
 
         <AppContent width="app">

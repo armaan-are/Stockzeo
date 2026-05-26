@@ -4,6 +4,7 @@ import type {
   ChallengeDefinition,
   ChallengeLeaderboardEntry,
 } from "@/lib/challenges/types";
+import type { CampusStatus } from "@/lib/campus/account";
 import earningsSprintImage from "@/images/challenges/earnings-sprint.png";
 import greenWeekImage from "@/images/challenges/green-week.png";
 import megaCapClimbImage from "@/images/challenges/mega-cap-climb.png";
@@ -98,12 +99,14 @@ function getEndLabel(endsAt: string | null) {
 export default function ChallengesDashboard({
   accountsByChallengeId,
   achievements,
+  campusStatus,
   challenges,
   leaderboardsByChallengeId,
   userAchievements,
 }: {
   accountsByChallengeId: Map<number, ChallengeAccount>;
   achievements: Achievement[];
+  campusStatus: CampusStatus | null;
   challenges: ChallengeDefinition[];
   leaderboardsByChallengeId: Map<number, ChallengeLeaderboardEntry[]>;
   userAchievements: UserAchievement[];
@@ -113,12 +116,22 @@ export default function ChallengesDashboard({
       .filter((challenge) => challenge.slug)
       .map((challenge) => [challenge.slug as string, challenge])
   );
+  const goals = challenges.filter((challenge) => challenge.kind === "goal");
+  const globalCompetitions = challenges.filter(
+    (challenge) => challenge.kind === "competition" && challenge.scope === "global"
+  );
+  const campusCompetitions = challenges.filter(
+    (challenge) => challenge.kind === "competition" && challenge.scope === "campus"
+  );
   const rankedVisualChallenges = visualChallengeOrder
     .map((slug) => challengeBySlug.get(slug))
-    .filter((challenge): challenge is ChallengeDefinition => Boolean(challenge));
+    .filter(
+      (challenge): challenge is ChallengeDefinition =>
+        Boolean(challenge && challenge.kind === "goal")
+    );
   const topChallenges = [
     ...rankedVisualChallenges,
-    ...challenges.filter(
+    ...goals.filter(
       (challenge) =>
         !rankedVisualChallenges.some((shown) => shown.id === challenge.id)
     ),
@@ -139,7 +152,17 @@ export default function ChallengesDashboard({
     <div className="mt-8 grid gap-10 pb-8 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-10">
         <section id="top-challenges">
-          <h2 className="text-xl font-bold">Top challenges</h2>
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold">Featured goals</h2>
+              <p className="mt-2 text-sm font-semibold text-zinc-500">
+                Complete focused paper-trading missions and earn badges.
+              </p>
+            </div>
+            <span className="text-xs font-black uppercase tracking-[0.16em] text-emerald-300">
+              {goals.length} goals
+            </span>
+          </div>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             {topChallenges.map((challenge, index) => (
               <TopChallengeCard
@@ -160,7 +183,7 @@ export default function ChallengesDashboard({
 
         <section>
           <div className="flex items-center justify-between gap-4">
-            <h2 className="text-xl font-bold">Active challenges</h2>
+            <h2 className="text-xl font-bold">In progress</h2>
             <Link
               className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
               href="#top-challenges"
@@ -182,6 +205,68 @@ export default function ChallengesDashboard({
               <p className="py-6 text-sm font-semibold text-zinc-400">
                 Join a challenge above to track your return and rank here.
               </p>
+            )}
+          </div>
+        </section>
+
+        <section>
+          <div>
+            <h2 className="text-xl font-bold">Live global competitions</h2>
+            <p className="mt-2 text-sm font-semibold text-zinc-500">
+              Realized sales set the rank. Positions cash out automatically at round close.
+            </p>
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            {globalCompetitions.map((challenge) => (
+              <TopChallengeCard
+                account={accountsByChallengeId.get(challenge.id)}
+                challenge={challenge}
+                key={challenge.id}
+                leaderboardsByChallengeId={leaderboardsByChallengeId}
+                rank={leaderboardsByChallengeId.get(challenge.id)?.find(
+                  (entry) => entry.isCurrentUser
+                )?.rank ?? 0}
+              />
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <div className="rounded-2xl border border-white/[0.08] bg-[#101a2c] p-5">
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-[#8fc8dd]">
+              Campus arena
+            </p>
+            {campusStatus?.campus ? (
+              <>
+                <h2 className="mt-3 text-2xl font-bold">{campusStatus.campus.name}</h2>
+                <p className="mt-2 text-sm font-semibold text-zinc-400">
+                  Private live rankings for verified members of {campusStatus.campus.domain}.
+                </p>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  {campusCompetitions.map((challenge) => (
+                    <TopChallengeCard
+                      account={accountsByChallengeId.get(challenge.id)}
+                      challenge={challenge}
+                      key={challenge.id}
+                      leaderboardsByChallengeId={leaderboardsByChallengeId}
+                      rank={0}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="mt-3 text-2xl font-bold">Compete with your campus</h2>
+                <p className="mt-2 text-sm font-semibold leading-6 text-zinc-400">
+                  Verify a .edu email in Settings to unlock private university rounds.
+                </p>
+                <Link
+                  className="mt-5 inline-block rounded-full bg-emerald-300 px-5 py-3 text-sm font-black text-black transition hover:bg-emerald-200"
+                  href="/settings"
+                >
+                  Verify campus
+                </Link>
+              </>
             )}
           </div>
         </section>
@@ -273,7 +358,9 @@ function TopChallengeCard({
     <article className="flex min-h-[340px] flex-col rounded-xl border border-white/[0.07] bg-[#101a2c] p-4 transition hover:border-white/[0.14]">
       <div className="flex items-center justify-between gap-3">
         <span className="rounded-full bg-[#8fc8dd] px-2.5 py-1 text-[10px] font-black text-[#071625]">
-          #{rank}
+          {challenge.kind === "competition"
+            ? challenge.cadence === "daily" ? "DAILY" : "MONTHLY"
+            : `#${rank || "GOAL"}`}
         </span>
         <span className="text-xs font-bold text-emerald-300">
           {account ? formatPercent(stats.returnPercent) : "Open"}
@@ -304,7 +391,9 @@ function TopChallengeCard({
           </span>
         </span>
         <span>
-          <span className="block text-zinc-500">Players</span>
+          <span className="block text-zinc-500">
+            {challenge.kind === "competition" ? "Ranked" : "Players"}
+          </span>
           <span className="mt-1 block font-bold text-zinc-100">
             {players || "New"}
           </span>
@@ -331,7 +420,7 @@ function ActiveChallengeRow({
 }) {
   const stats = getChallengeStats(challenge, account);
   const visual = challenge.slug ? challengeVisuals[challenge.slug] : undefined;
-  const rank = leaderboard.find((entry) => entry.userId === account.user_id)?.rank;
+  const rank = leaderboard.find((entry) => entry.isCurrentUser)?.rank;
 
   return (
     <Link

@@ -1,7 +1,9 @@
 import { apiError, apiOk } from "@/lib/api/responses";
-import { getChallengeBySlug } from "@/lib/challenges/account";
+import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
+import { getChallengeBySlug, getChallengeSnapshot } from "@/lib/challenges/account";
 import { assertSameOrigin } from "@/lib/security/request";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
@@ -27,53 +29,32 @@ export async function POST(
       return apiError("You must be signed in to leave challenges.", 401);
     }
 
-    const challenge = await getChallengeBySlug(supabase, slug);
+    const service = createServiceClient();
+    await ensurePrimaryCampusMembership(service, user);
+    const campus = await getCampusStatus(service, user);
+    const challenge = await getChallengeBySlug(service, slug, campus.campus?.id);
 
     if (!challenge) {
       throw new Error("Challenge is not available.");
     }
 
-    const { data: account, error: accountLookupError } = await supabase
-      .from("challenge_accounts")
-      .select("id")
-      .eq("challenge_id", challenge.id)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (accountLookupError) {
-      throw new Error(accountLookupError.message);
-    }
+    const snapshot = await getChallengeSnapshot({
+      campusId: campus.campus?.id,
+      challenge,
+      service,
+      session: supabase,
+      userId: user.id,
+    });
+    const account = snapshot.account;
 
     if (!account) {
       return apiOk({ ok: true });
     }
 
-    const [tradesDeleteResult, holdingsDeleteResult] = await Promise.all([
-      supabase
-        .from("challenge_trades")
-        .delete()
-        .eq("challenge_account_id", account.id)
-        .eq("user_id", user.id),
-      supabase
-        .from("challenge_holdings")
-        .delete()
-        .eq("challenge_account_id", account.id)
-        .eq("user_id", user.id),
-    ]);
-
-    if (tradesDeleteResult.error) {
-      throw new Error(tradesDeleteResult.error.message);
-    }
-
-    if (holdingsDeleteResult.error) {
-      throw new Error(holdingsDeleteResult.error.message);
-    }
-
-    const { data: deletedAccounts, error } = await supabase
+    const { data: deletedAccounts, error } = await service
       .from("challenge_accounts")
       .delete()
-      .eq("challenge_id", challenge.id)
-      .eq("user_id", user.id)
+      .eq("id", account.id)
       .select("id");
 
     if (error) {
@@ -82,7 +63,7 @@ export async function POST(
 
     if (!deletedAccounts?.length) {
       throw new Error(
-        "Challenge account was not removed. Run the latest challenge RLS SQL and try again."
+        "Challenge account was not removed."
       );
     }
 

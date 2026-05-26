@@ -2,7 +2,13 @@ import AppSidebar from "@/components/app-sidebar";
 import { AppContent } from "@/components/content-container";
 import { logout } from "@/app/auth/actions";
 import SettingsDashboard from "@/app/settings/settings-dashboard";
+import {
+  ensurePrimaryCampusMembership,
+  getCampusStatus,
+  type CampusStatus,
+} from "@/lib/campus/account";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +27,17 @@ export default async function SettingsPage() {
     redirect("/login");
   }
 
+  let campusStatus: CampusStatus | null = null;
+  let campusError = "";
+
+  try {
+    const service = createServiceClient();
+    await ensurePrimaryCampusMembership(service, user);
+    campusStatus = await getCampusStatus(service, user);
+  } catch (error) {
+    campusError = error instanceof Error ? error.message : "Campus status unavailable.";
+  }
+
   const [profileResult, holdingsResult, tradesResult] = await Promise.all([
     supabase
       .from("users")
@@ -34,11 +51,12 @@ export default async function SettingsPage() {
     profileResult.error?.message,
     holdingsResult.error?.message,
     tradesResult.error?.message,
+    campusError,
   ].filter(Boolean);
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white font-bold">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current="settings" />
 
         <AppContent width="settings">
@@ -74,6 +92,7 @@ export default async function SettingsPage() {
           ) : (
             <SettingsDashboard
               accountCreatedAt={user.created_at ?? null}
+              campusStatus={campusStatus}
               holdingsCount={holdingsResult.data?.length ?? 0}
               identitiesCount={user.identities?.length ?? 0}
               lastSignInAt={user.last_sign_in_at ?? null}

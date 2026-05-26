@@ -50,16 +50,16 @@
   <text x="448" y="136" fill="#F4F7F5" font-family="Arial, sans-serif" font-size="18" font-weight="700">Dashboard quick actions</text>
   <g>
     <rect x="448" y="160" width="132" height="126" rx="16" fill="#181D2D"/>
-    <image href="../../public/icons/stockzeo-pixel/action-add-cash.png" x="468" y="180" width="32" height="32" image-rendering="pixelated"/>
+    <image href="../../public/icons/stockzeo-pixel/action-add-cash.png" x="468" y="176" width="48" height="48" image-rendering="pixelated"/>
     <text x="468" y="255" fill="#F4F7F5" font-family="Arial, sans-serif" font-size="16" font-weight="700">Add Cash</text>
     <rect x="598" y="160" width="132" height="126" rx="16" fill="#181D2D"/>
-    <image href="../../public/icons/stockzeo-pixel/action-trade.png" x="618" y="180" width="32" height="32" image-rendering="pixelated"/>
+    <image href="../../public/icons/stockzeo-pixel/action-trade.png" x="618" y="176" width="48" height="48" image-rendering="pixelated"/>
     <text x="618" y="255" fill="#F4F7F5" font-family="Arial, sans-serif" font-size="16" font-weight="700">Trade</text>
     <rect x="748" y="160" width="132" height="126" rx="16" fill="#181D2D"/>
-    <image href="../../public/icons/stockzeo-pixel/action-withdraw.png" x="768" y="180" width="32" height="32" image-rendering="pixelated"/>
+    <image href="../../public/icons/stockzeo-pixel/action-withdraw.png" x="768" y="176" width="48" height="48" image-rendering="pixelated"/>
     <text x="768" y="255" fill="#F4F7F5" font-family="Arial, sans-serif" font-size="16" font-weight="700">Withdraw</text>
     <rect x="898" y="160" width="132" height="126" rx="16" fill="#181D2D"/>
-    <image href="../../public/icons/stockzeo-pixel/action-history.png" x="918" y="180" width="32" height="32" image-rendering="pixelated"/>
+    <image href="../../public/icons/stockzeo-pixel/action-history.png" x="918" y="176" width="48" height="48" image-rendering="pixelated"/>
     <text x="918" y="255" fill="#F4F7F5" font-family="Arial, sans-serif" font-size="16" font-weight="700">History</text>
   </g>
 
@@ -81,5 +81,26 @@
 
   <rect x="48" y="540" width="982" height="84" rx="14" fill="#111B2E"/>
   <text x="70" y="574" fill="#DEE4E7" font-family="Arial, sans-serif" font-size="14" font-weight="700">Design note</text>
-  <text x="70" y="599" fill="#8491A8" font-family="Arial, sans-serif" font-size="13">At native 16 px these marks remain readable; larger card rendering keeps the same calm stroke weight and muted palette.</text>
+  <text x="70" y="599" fill="#8491A8" font-family="Arial, sans-serif" font-size="13">Icons ship as 16 px alpha PNGs; navigation displays at 32 px and dashboard action cards display at 48 px.</text>
+
+  <text x="48" y="690" fill="#F4F7F5" font-family="Arial, sans-serif" font-size="18" font-weight="700">Challenge rules sidebar</text>
+  <text x="48" y="716" fill="#8491A8" font-family="Arial, sans-serif" font-size="13">Circle-free pixel marks displayed at 32 px beside rule copy</text>
+  <g font-family="Arial, sans-serif">
+    <rect x="48" y="742" width="232" height="116" rx="14" fill="#111B2E"/>
+    <image href="../../public/icons/stockzeo-pixel/rule-bankroll.png" x="68" y="764" width="32" height="32" image-rendering="pixelated"/>
+    <text x="116" y="782" fill="#F4F7F5" font-size="14" font-weight="700">Starting bankroll</text>
+    <text x="116" y="805" fill="#8491A8" font-size="12">Challenge funds only</text>
+    <rect x="296" y="742" width="232" height="116" rx="14" fill="#111B2E"/>
+    <image href="../../public/icons/stockzeo-pixel/rule-no-deposits.png" x="316" y="764" width="32" height="32" image-rendering="pixelated"/>
+    <text x="364" y="782" fill="#F4F7F5" font-size="14" font-weight="700">No deposits</text>
+    <text x="364" y="805" fill="#8491A8" font-size="12">No outside cash</text>
+    <rect x="544" y="742" width="232" height="116" rx="14" fill="#111B2E"/>
+    <image href="../../public/icons/stockzeo-pixel/rule-trade-log.png" x="564" y="764" width="32" height="32" image-rendering="pixelated"/>
+    <text x="612" y="782" fill="#F4F7F5" font-size="14" font-weight="700">Trade log</text>
+    <text x="612" y="805" fill="#8491A8" font-size="12">Orders count</text>
+    <rect x="792" y="742" width="238" height="116" rx="14" fill="#111B2E"/>
+    <image href="../../public/icons/stockzeo-pixel/rule-restrictions.png" x="812" y="764" width="32" height="32" image-rendering="pixelated"/>
+    <text x="860" y="782" fill="#F4F7F5" font-size="14" font-weight="700">Restrictions</text>
+    <text x="860" y="805" fill="#8491A8" font-size="12">Limited controls</text>
+  </g>
 </svg>

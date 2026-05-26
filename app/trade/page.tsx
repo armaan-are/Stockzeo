@@ -4,10 +4,15 @@ import TradeDiscovery from "@/app/trade/trade-discovery";
 import AppSidebar from "@/components/app-sidebar";
 import { ContentContainer } from "@/components/content-container";
 import {
+  ensurePrimaryCampusMembership,
+  getCampusStatus,
+} from "@/lib/campus/account";
+import {
   getChallengeBySlug,
   getChallengeSnapshot,
 } from "@/lib/challenges/account";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import type {
   AccountHolding,
   AccountPortfolio,
@@ -56,11 +61,20 @@ export default async function TradePage({
 
   const resolvedSearchParams = await searchParams;
   const challengeSlug = cleanChallengeSlug(resolvedSearchParams?.challenge);
+  const service = challengeSlug ? createServiceClient() : null;
+  if (service) await ensurePrimaryCampusMembership(service, user);
+  const campus = service ? await getCampusStatus(service, user) : null;
   const challenge = challengeSlug
-    ? await getChallengeBySlug(supabase, challengeSlug)
+    ? await getChallengeBySlug(service as NonNullable<typeof service>, challengeSlug, campus?.campus?.id)
     : null;
   const challengeSnapshot = challenge
-    ? await getChallengeSnapshot({ challenge, supabase, userId: user.id })
+    ? await getChallengeSnapshot({
+        campusId: campus?.campus?.id,
+        challenge,
+        service: service as NonNullable<typeof service>,
+        session: supabase,
+        userId: user.id,
+      })
     : null;
   const account = challengeSnapshot
       ? {
@@ -74,10 +88,10 @@ export default async function TradePage({
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current="trade" />
 
-        <div className="min-w-0 lg:overflow-y-auto">
+        <div className="min-w-0">
           {challengeSnapshot ? (
             <ChallengeModeBar
               challengeSlug={challengeSlug}

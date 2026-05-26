@@ -22,9 +22,9 @@ export default function PublicAuthWithSidebar({
 }) {
   return (
     <div className="min-h-screen bg-[#0B1426] text-white font-bold">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current={current} requireAuth />
-        <div className="min-w-0 lg:overflow-y-auto">
+        <div className="min-w-0">
           <header className="bg-[#101b2d] py-5">
             <ContentContainer className="flex flex-wrap items-center justify-end gap-4">
               <nav className="flex flex-wrap gap-5 text-sm font-extrabold text-white/70">

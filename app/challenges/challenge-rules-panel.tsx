@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 
 const challengeRules = [
@@ -26,38 +27,23 @@ const challengeRules = [
 ] as const;
 
 function RuleIcon({ icon }: { icon: (typeof challengeRules)[number]["icon"] }) {
-  if (icon === "bankroll") {
-    return (
-      <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24">
-        <path d="M9 7V5h6v2m-9 2h12l1 11H5L6 9Z" stroke="currentColor" strokeWidth="1.6" />
-        <path d="M12 11v5m-2-2 2 2 2-2" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-      </svg>
-    );
-  }
-
-  if (icon === "deposits") {
-    return (
-      <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24">
-        <path d="M6 8h12v10H6zM9 5h6M9 21h6" stroke="currentColor" strokeWidth="1.6" />
-        <path d="m9 11 6 4m0-4-6 4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-      </svg>
-    );
-  }
-
-  if (icon === "trades") {
-    return (
-      <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24">
-        <path d="M5 15v4h4m10-10V5h-4M6 18 18 6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-        <path d="M5 9V5h4m10 10v4h-4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-      </svg>
-    );
-  }
+  const sources = {
+    bankroll: "/icons/stockzeo-pixel/rule-bankroll.png",
+    deposits: "/icons/stockzeo-pixel/rule-no-deposits.png",
+    restrictions: "/icons/stockzeo-pixel/rule-restrictions.png",
+    trades: "/icons/stockzeo-pixel/rule-trade-log.png",
+  };
 
   return (
-    <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24">
-      <path d="M7 4h10v16H7zM10 8h4m-4 4h4m-4 4h2" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-      <path d="M5 7H3v14h10v-2" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-    </svg>
+    <Image
+      alt=""
+      aria-hidden="true"
+      className="h-8 w-8 shrink-0 [image-rendering:pixelated]"
+      height={32}
+      src={sources[icon]}
+      unoptimized
+      width={32}
+    />
   );
 }
 
@@ -86,9 +72,7 @@ export default function ChallengeRulesPanel() {
         <div className="mt-5 space-y-5">
           {challengeRules.map((rule) => (
             <div className="flex items-start gap-4" key={rule.title}>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/25 text-zinc-300">
-                <RuleIcon icon={rule.icon} />
-              </span>
+              <RuleIcon icon={rule.icon} />
               <span>
                 <span className="block text-sm font-bold text-zinc-100">
                   {rule.title}
@@ -148,9 +132,7 @@ export default function ChallengeRulesPanel() {
             <div className="mt-6 space-y-5">
               {challengeRules.map((rule) => (
                 <div className="flex items-start gap-4" key={`modal-${rule.title}`}>
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/20 text-zinc-300">
-                    <RuleIcon icon={rule.icon} />
-                  </span>
+                  <RuleIcon icon={rule.icon} />
                   <span>
                     <span className="block text-sm font-bold text-white">
                       {rule.title}

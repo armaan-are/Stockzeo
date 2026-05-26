@@ -1,6 +1,8 @@
 "use server";
 
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { createCampusVerificationRequest } from "@/lib/campus/account";
+import { createServiceClient } from "@/lib/supabase/service";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -201,6 +203,64 @@ export async function sendPasswordReset(
     return {
       message:
         error instanceof Error ? error.message : "Unable to send password reset.",
+      status: "error",
+    };
+  }
+}
+
+export async function requestCampusVerification(
+  _state: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  try {
+    const campusEmail = getField(formData, "campusEmail").toLowerCase();
+    const { user } = await getAuthenticatedUser();
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.CAMPUS_VERIFY_FROM;
+
+    if (!apiKey || !from) {
+      throw new Error("Campus email delivery is not configured yet.");
+    }
+
+    const service = createServiceClient();
+    const { token } = await createCampusVerificationRequest(
+      service,
+      user.id,
+      campusEmail
+    );
+    const requestHeaders = await headers();
+    const origin =
+      requestHeaders.get("origin") ??
+      process.env.NEXT_PUBLIC_SITE_URL ??
+      "http://localhost:3000";
+    const verifyUrl = `${new URL(origin).origin}/api/campus/verify?token=${encodeURIComponent(token)}`;
+    const response = await fetch("https://api.resend.com/emails", {
+      body: JSON.stringify({
+        from,
+        html: `<p>Verify your StockZeo campus access:</p><p><a href="${verifyUrl}">Join your campus arena</a></p><p>This link expires in 30 minutes.</p>`,
+        subject: "Verify your StockZeo campus",
+        to: [campusEmail],
+      }),
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+    });
+
+    if (!response.ok) {
+      throw new Error("Unable to send campus verification email.");
+    }
+
+    revalidatePath("/settings");
+    return {
+      message: "Check your school inbox for a campus verification link.",
+      status: "success",
+    };
+  } catch (error) {
+    return {
+      message:
+        error instanceof Error ? error.message : "Unable to verify campus email.",
       status: "error",
     };
   }

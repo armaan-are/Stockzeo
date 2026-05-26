@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 type ChallengeResult = {
   description: string | null;
   id: number;
+  kind?: "competition" | "goal" | null;
+  scope?: "campus" | "global" | null;
   slug: string | null;
   starting_cash: number | null;
   subtitle: string | null;
@@ -78,7 +80,9 @@ export default function ChallengeSearchBar({
                   {challenge.title || "Challenge"}
                 </span>
                 <span className="block truncate text-xs font-semibold text-zinc-500">
-                  {challenge.subtitle || challenge.description || "Paper trading challenge"}
+                  {challenge.kind === "competition"
+                    ? `${challenge.scope === "campus" ? "Campus private" : "Global"} live competition`
+                    : challenge.subtitle || challenge.description || "Goal challenge"}
                 </span>
               </span>
               <span className="shrink-0 text-xs font-bold text-emerald-300">

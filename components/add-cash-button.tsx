@@ -65,11 +65,11 @@ export default function AddCashButton() {
         <Image
           alt=""
           aria-hidden="true"
-          className="h-8 w-8 [image-rendering:pixelated]"
-          height={32}
+          className="h-12 w-12 [image-rendering:pixelated]"
+          height={48}
           src="/icons/stockzeo-pixel/action-add-cash.png"
           unoptimized
-          width={32}
+          width={48}
         />
         <span className="block text-xl font-black leading-none text-white">
           Add Cash

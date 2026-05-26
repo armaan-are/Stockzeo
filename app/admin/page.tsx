@@ -77,7 +77,7 @@ export default async function AdminPage() {
 
   return (
     <main className="min-h-screen bg-[#050a12] pb-24 text-white font-bold lg:pb-0">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current="admin" showAdmin />
         <AppContent>
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-6">

@@ -2,11 +2,13 @@
 
 import {
   sendPasswordReset,
+  requestCampusVerification,
   type SettingsActionState,
   updateEmail,
   updatePassword,
   updateProfile,
 } from "@/app/settings/actions";
+import type { CampusStatus } from "@/lib/campus/account";
 import OnboardingModal from "@/components/onboarding-modal";
 import PasswordRequirements from "@/components/password-requirements";
 import { getPasswordValidationMessage } from "@/lib/security/password";
@@ -22,6 +24,7 @@ type SettingsProfile = {
 
 type SettingsDashboardProps = {
   accountCreatedAt: string | null;
+  campusStatus: CampusStatus | null;
   holdingsCount: number;
   identitiesCount: number;
   lastSignInAt: string | null;
@@ -45,6 +48,7 @@ function formatDate(value: string | null) {
 
 export default function SettingsDashboard({
   accountCreatedAt,
+  campusStatus,
   holdingsCount,
   identitiesCount,
   lastSignInAt,
@@ -66,6 +70,10 @@ export default function SettingsDashboard({
   );
   const [resetState, resetAction, resetPending] = useActionState(
     sendPasswordReset,
+    initialState
+  );
+  const [campusState, campusAction, campusPending] = useActionState(
+    requestCampusVerification,
     initialState
   );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -216,6 +224,49 @@ export default function SettingsDashboard({
               <FormMessage state={resetState} />
             </div>
           </div>
+        </section>
+
+        <section className="py-8">
+          <h2 className="text-2xl font-bold">Campus arena</h2>
+          <p className="mt-2 max-w-xl text-sm font-semibold leading-6 text-zinc-500">
+            Verify a school email to enter private campus leaderboards and live
+            competitions.
+          </p>
+          {campusStatus?.campus ? (
+            <div className="mt-5 rounded-2xl border border-emerald-300/20 bg-emerald-300/[0.06] p-5">
+              <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-300">
+                Verified campus
+              </p>
+              <p className="mt-2 text-xl font-bold">{campusStatus.campus.name}</p>
+              <p className="mt-1 text-sm font-semibold text-zinc-400">
+                {campusStatus.campus.domain} - {campusStatus.verifiedEmail}
+              </p>
+            </div>
+          ) : null}
+          <form action={campusAction} className="mt-5 max-w-xl space-y-4">
+            {campusStatus?.campus ? (
+              <p className="text-sm font-semibold text-zinc-400">
+                Need to switch schools? Verifying a new campus email confirms
+                the switch and replaces current campus leaderboard access.
+              </p>
+            ) : null}
+              <Field
+                label={campusStatus?.campus ? "New school email address" : "School email address"}
+                name="campusEmail"
+                placeholder="you@university.edu"
+                required
+                type="email"
+              />
+              {campusStatus?.pendingEmail ? (
+                <p className="text-xs font-semibold text-zinc-400">
+                  Verification pending for {campusStatus.pendingEmail}.
+                </p>
+              ) : null}
+              <FormMessage state={campusState} />
+              <SubmitButton pending={campusPending}>
+                {campusStatus?.campus ? "Verify and switch campus" : "Verify campus email"}
+              </SubmitButton>
+          </form>
         </section>
 
         <section className="py-8">

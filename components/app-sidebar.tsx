@@ -114,7 +114,7 @@ export default async function AppSidebar({
 
   return (
     <>
-      <aside className="hidden h-screen overflow-y-auto overscroll-contain border-r border-white/10 bg-white/[0.04] p-6 lg:sticky lg:top-0 lg:block">
+      <aside className="hidden min-h-screen self-start border-r border-white/10 bg-white/[0.04] p-6 lg:sticky lg:top-0 lg:block">
         <Link className="block" href={requireAuth ? "/" : "/dashboard"}>
           <Image alt="StockZeo" className="h-auto w-32" priority src={logo} />
         </Link>
@@ -136,13 +136,13 @@ export default async function AppSidebar({
                 <Image
                   alt=""
                   aria-hidden="true"
-                  className={`h-5 w-5 object-contain [image-rendering:pixelated] ${
+                  className={`h-8 w-8 object-contain [image-rendering:pixelated] ${
                     isActive ? "opacity-100" : "opacity-80"
                   }`}
-                  height={20}
+                  height={32}
                   src={isActive ? item.activeIcon : item.inactiveIcon}
                   unoptimized
-                  width={20}
+                  width={32}
                 />
                 <span>{item.label}</span>
               </Link>
@@ -165,7 +165,7 @@ export default async function AppSidebar({
               return (
                 <Link
                   aria-label={item.label}
-                  className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[10px] font-black transition ${
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl text-[10px] font-black transition ${
                     isActive ? "bg-white/10 text-white" : "text-white/68"
                   }`}
                   href={getHref(item.href, item.section)}
@@ -175,11 +175,11 @@ export default async function AppSidebar({
                   <Image
                     alt=""
                     aria-hidden="true"
-                    className="h-5 w-5 object-contain [image-rendering:pixelated]"
-                    height={20}
+                    className="h-8 w-8 object-contain [image-rendering:pixelated]"
+                    height={32}
                     src={isActive ? item.activeIcon : item.inactiveIcon}
                     unoptimized
-                    width={20}
+                    width={32}
                   />
                   <span>{item.label}</span>
                 </Link>

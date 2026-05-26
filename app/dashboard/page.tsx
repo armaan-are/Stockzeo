@@ -692,10 +692,10 @@ export default async function DashboardPage({
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white font-bold">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current="dashboard" />
 
-        <div className="min-w-0 lg:overflow-y-auto">
+        <div className="min-w-0">
           <ContentContainer className="py-6">
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -771,17 +771,17 @@ export default async function DashboardPage({
                   <Image
                     alt=""
                     aria-hidden="true"
-                    className="h-5 w-5 [image-rendering:pixelated]"
-                    height={20}
+                    className="h-8 w-8 [image-rendering:pixelated]"
+                    height={32}
                     src="/icons/stockzeo-pixel/context-balance.png"
                     unoptimized
-                    width={20}
+                    width={32}
                   />
                   Securities Balance
                 </h2>
                 <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="mt-2 text-5xl font-semibold tracking-tight text-[#1D8B6B] sm:text-6xl">
+                    <p className="mt-2 text-5xl font-semibold tracking-tight text-[#22c55d8a] sm:text-6xl">
                       {formatCurrency(portfolioBalance)}
                     </p>
                   </div>
@@ -795,15 +795,15 @@ export default async function DashboardPage({
                     <Image
                       alt=""
                       aria-hidden="true"
-                      className="h-4 w-4 [image-rendering:pixelated]"
-                      height={16}
+                      className="h-8 w-8 [image-rendering:pixelated]"
+                      height={32}
                       src={
                         dailyChangeAmount >= 0
                           ? "/icons/stockzeo-pixel/context-gain.png"
                           : "/icons/stockzeo-pixel/context-loss.png"
                       }
                       unoptimized
-                      width={16}
+                      width={32}
                     />
                     {dailyChangeAmount >= 0 ? "+" : ""}
                     {formatCurrency(dailyChangeAmount)}{" "}
@@ -814,7 +814,7 @@ export default async function DashboardPage({
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   <div>
                     <p className="text-xs font-black uppercase tracking-[0.14em] text-zinc-500">
-                      Cash balance
+                      Bank account
                     </p>
                     <p className="mt-2 text-2xl font-black text-[#71717C]">
                       {formatCurrency(cashBalance)}
@@ -842,11 +842,11 @@ export default async function DashboardPage({
                     <Image
                       alt=""
                       aria-hidden="true"
-                      className="h-8 w-8 [image-rendering:pixelated]"
-                      height={32}
+                      className="h-12 w-12 [image-rendering:pixelated]"
+                      height={48}
                       src="/icons/stockzeo-pixel/action-trade.png"
                       unoptimized
-                      width={32}
+                      width={48}
                     />
                     <span className="block text-xl font-black leading-none text-white">
                       Trade
@@ -870,11 +870,11 @@ export default async function DashboardPage({
                       <Image
                         alt=""
                         aria-hidden="true"
-                        className="h-8 w-8 [image-rendering:pixelated]"
-                        height={32}
+                        className="h-12 w-12 [image-rendering:pixelated]"
+                        height={48}
                         src={action.icon}
                         unoptimized
-                        width={32}
+                        width={48}
                       />
                       <span className="block text-xl font-black leading-none text-white">
                         {action.label}
@@ -971,11 +971,11 @@ export default async function DashboardPage({
                       <Image
                         alt=""
                         aria-hidden="true"
-                        className="h-5 w-5 [image-rendering:pixelated]"
-                        height={20}
+                        className="h-8 w-8 [image-rendering:pixelated]"
+                        height={32}
                         src="/icons/stockzeo-pixel/action-history.png"
                         unoptimized
-                        width={20}
+                        width={32}
                       />
                       Recent activity
                     </h2>

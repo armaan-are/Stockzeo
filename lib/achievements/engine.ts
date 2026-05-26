@@ -45,12 +45,10 @@ export const achievementSeeds = [
   },
 ] as const;
 
-export type AchievementSlug = (typeof achievementSeeds)[number]["slug"];
-
 export async function awardAchievement(
   supabase: SupabaseClient,
   userId: string,
-  slug: AchievementSlug
+  slug: string
 ) {
   const { data: achievement, error: achievementError } = await supabase
     .from("achievements")

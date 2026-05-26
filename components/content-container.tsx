@@ -47,7 +47,7 @@ export function AppContent({
   width?: ContentWidth;
 }) {
   return (
-    <div className={cn("min-w-0 lg:overflow-y-auto", className)}>
+    <div className={cn("min-w-0", className)}>
       <ContentContainer className={cn("py-6", containerClassName)} width={width}>
         {children}
       </ContentContainer>

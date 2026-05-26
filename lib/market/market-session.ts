@@ -15,14 +15,20 @@ export type MarketSessionStatus = {
   isOpen: boolean;
 };
 
+export type CompetitionWindow = {
+  endsAt: string;
+  startsAt: string;
+};
+
 export function getMarketSessionStatus(timestamp = Date.now()): MarketSessionStatus {
   const parts = getMarketClockParts(timestamp);
   const marketDate = toMarketDate(parts);
   const holidayName = getMarketHolidayName(marketDate);
   const isWeekend = isWeekendDate(marketDate);
+  const closeHour = getEarlyCloseHour(marketDate);
   const duringHours =
     (parts.hour > 9 || (parts.hour === 9 && parts.minute >= 30)) &&
-    parts.hour < 16;
+    parts.hour < closeHour;
 
   if (holidayName) {
     return { closedReason: "holiday", holidayName, isOpen: false };
@@ -49,11 +55,40 @@ export function getLatestRegularMarketTimestamp(timestampSeconds: number) {
     return getMarketCloseSeconds(getPreviousTradingDate(marketDate));
   }
 
-  if (parts.hour >= 16) {
+  if (parts.hour >= getEarlyCloseHour(marketDate)) {
     return getMarketCloseSeconds(marketDate);
   }
 
   return timestampSeconds;
+}
+
+export function getCompetitionWindow(
+  cadence: "daily" | "monthly",
+  timestamp = Date.now()
+): CompetitionWindow {
+  const today = toMarketDate(getMarketClockParts(timestamp));
+  const thisMonthEnd = getMarketCloseSeconds(getLastTradingDateOfMonth(today)) * 1000;
+  const targetDate =
+    cadence === "monthly" && timestamp > thisMonthEnd
+      ? Date.UTC(new Date(today).getUTCFullYear(), new Date(today).getUTCMonth() + 1, 1)
+      : today;
+  const activeDate =
+    cadence === "daily" && timestamp > getMarketCloseSeconds(targetDate) * 1000
+      ? getNextTradingDate(targetDate)
+      : targetDate;
+  const startDate =
+    cadence === "daily"
+      ? isTradingDate(activeDate)
+        ? activeDate
+        : getNextTradingDate(activeDate)
+      : getFirstTradingDateOfMonth(activeDate);
+  const endDate =
+    cadence === "daily" ? startDate : getLastTradingDateOfMonth(activeDate);
+
+  return {
+    endsAt: new Date(getMarketCloseSeconds(endDate) * 1000).toISOString(),
+    startsAt: new Date(getMarketOpenSeconds(startDate) * 1000).toISOString(),
+  };
 }
 
 export function getMarketClosureNotice(fromTimestamp: number, toTimestamp: number) {
@@ -134,7 +169,7 @@ function getMarketCloseSeconds(marketDate: number) {
     date.getUTCFullYear(),
     date.getUTCMonth(),
     date.getUTCDate(),
-    16
+    getEarlyCloseHour(marketDate)
   );
   const localAtAssumedClose = getMarketClockParts(assumedUtcClose);
   const localCloseAsUtc = Date.UTC(
@@ -148,6 +183,57 @@ function getMarketCloseSeconds(marketDate: number) {
   return Math.floor(
     (assumedUtcClose + (assumedUtcClose - localCloseAsUtc)) / 1000
   );
+}
+
+function getMarketOpenSeconds(marketDate: number) {
+  const closeSeconds = getMarketCloseSeconds(marketDate);
+  const hoursFromOpenToClose = getEarlyCloseHour(marketDate) === 13 ? 3.5 : 6.5;
+  return closeSeconds - hoursFromOpenToClose * 60 * 60;
+}
+
+function getNextTradingDate(marketDate: number) {
+  let nextDate = marketDate + DAY_MS;
+
+  while (!isTradingDate(nextDate)) {
+    nextDate += DAY_MS;
+  }
+
+  return nextDate;
+}
+
+function getFirstTradingDateOfMonth(marketDate: number) {
+  const date = new Date(marketDate);
+  let first = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+
+  while (!isTradingDate(first)) {
+    first += DAY_MS;
+  }
+
+  return first;
+}
+
+function getLastTradingDateOfMonth(marketDate: number) {
+  const date = new Date(marketDate);
+  let last = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0);
+
+  while (!isTradingDate(last)) {
+    last -= DAY_MS;
+  }
+
+  return last;
+}
+
+function getEarlyCloseHour(marketDate: number) {
+  const date = new Date(marketDate);
+  const year = date.getUTCFullYear();
+  const dayAfterThanksgiving = getNthWeekday(year, 10, 4, 4) + DAY_MS;
+  const christmasEve = Date.UTC(year, 11, 24);
+  const independenceEve = Date.UTC(year, 6, 3);
+
+  return [dayAfterThanksgiving, christmasEve, independenceEve].includes(marketDate) &&
+    isTradingDate(marketDate)
+    ? 13
+    : 16;
 }
 
 function getMarketHolidayName(marketDate: number) {

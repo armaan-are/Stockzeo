@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getCompetitionWindow,
   getLatestRegularMarketTimestamp,
   getMarketClosureNotice,
   getMarketSessionStatus,
@@ -42,4 +43,34 @@ test("explains weekend and holiday flat portions in a visible chart window", () 
     notice,
     "Markets are closed during weekends and Memorial Day. Closed periods are shown as a flat line."
   );
+});
+
+test("ends daily competition rounds at an early market close", () => {
+  const window = getCompetitionWindow(
+    "daily",
+    Date.parse("2026-11-27T16:00:00Z")
+  );
+
+  assert.equal(window.startsAt, "2026-11-27T14:30:00.000Z");
+  assert.equal(window.endsAt, "2026-11-27T18:00:00.000Z");
+  assert.deepEqual(getMarketSessionStatus(Date.parse("2026-11-27T19:00:00Z")), {
+    closedReason: "after-hours",
+    holidayName: null,
+    isOpen: false,
+  });
+});
+
+test("creates the next daily round after the deadline and the month round over month end", () => {
+  const nextDaily = getCompetitionWindow(
+    "daily",
+    Date.parse("2026-11-27T18:05:00Z")
+  );
+  const nextMonth = getCompetitionWindow(
+    "monthly",
+    Date.parse("2026-05-29T20:05:00Z")
+  );
+
+  assert.equal(nextDaily.startsAt, "2026-11-30T14:30:00.000Z");
+  assert.equal(nextMonth.startsAt, "2026-06-01T13:30:00.000Z");
+  assert.equal(nextMonth.endsAt, "2026-06-30T20:00:00.000Z");
 });

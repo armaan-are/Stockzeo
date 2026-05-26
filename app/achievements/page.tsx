@@ -53,7 +53,7 @@ export default async function AchievementsPage() {
 
   return (
     <main className="min-h-screen bg-[#0B1426] pb-24 text-white font-bold lg:pb-0">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current="achievements" />
         <AppContent>
           <header className="flex flex-wrap items-start justify-between gap-4">

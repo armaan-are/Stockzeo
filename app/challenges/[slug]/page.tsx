@@ -3,10 +3,15 @@ import ChallengeDetail from "@/app/challenges/[slug]/challenge-detail";
 import AppSidebar from "@/components/app-sidebar";
 import { AppContent } from "@/components/content-container";
 import {
+  ensurePrimaryCampusMembership,
+  getCampusStatus,
+} from "@/lib/campus/account";
+import {
   getChallengeBySlug,
   getChallengeSnapshot,
 } from "@/lib/challenges/account";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -41,7 +46,14 @@ export default async function ChallengeDetailPage({
     redirect("/login");
   }
 
-  const challengeResult = await getChallengeBySlug(supabase, selectedSlug).then(
+  const service = createServiceClient();
+  await ensurePrimaryCampusMembership(service, user);
+  const campus = await getCampusStatus(service, user);
+  const challengeResult = await getChallengeBySlug(
+    service,
+    selectedSlug,
+    campus.campus?.id
+  ).then(
     (data) => ({ data, error: "" }),
     (error: Error) => ({ data: null, error: error.message })
   );
@@ -54,7 +66,9 @@ export default async function ChallengeDetailPage({
   const snapshotResult = challenge
     ? await getChallengeSnapshot({
         challenge,
-        supabase,
+        campusId: campus.campus?.id,
+        service,
+        session: supabase,
         userId: user.id,
       }).then(
         (data) => ({ data, error: "" }),
@@ -66,7 +80,7 @@ export default async function ChallengeDetailPage({
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white font-bold">
-      <div className="grid min-h-screen lg:h-screen lg:grid-cols-[240px_1fr] lg:overflow-hidden">
+      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
         <AppSidebar current="challenges" />
 
         <AppContent>

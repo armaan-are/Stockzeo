@@ -15,12 +15,18 @@ import { useEffect, useState, useTransition } from "react";
 type Snapshot = {
   account: ChallengeAccount | null;
   challenge: ChallengeDefinition | null;
+  completed: boolean;
   friends: FriendProfile[];
   friendships: Friendship[];
   friendsLeaderboard: ChallengeLeaderboardEntry[];
   globalLeaderboard: ChallengeLeaderboardEntry[];
   holdings: ChallengeHolding[];
   pendingFriendRequests: Friendship[];
+  progress: string | null;
+  round: {
+    ends_at: string;
+    status: "active" | "settling" | "settled";
+  } | null;
   trades: ChallengeTrade[];
 };
 
@@ -141,7 +147,7 @@ export default function ChallengeDetail({
         ...snapshot,
         account: null,
         globalLeaderboard: snapshot.globalLeaderboard.filter(
-          (entry) => entry.userId !== account?.user_id
+          (entry) => !entry.isCurrentUser
         ),
         friendsLeaderboard: [],
         holdings: [],
@@ -193,12 +199,26 @@ export default function ChallengeDetail({
         <section className="border-b border-white/10 pb-8">
           <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <div>
+              <p className="mb-3 text-xs font-black uppercase tracking-[0.16em] text-[#8fc8dd]">
+                {challenge?.kind === "competition"
+                  ? `${challenge.scope === "campus" ? "Campus private" : "Global"} live competition`
+                  : "Badge goal"}
+              </p>
               <h2 className="max-w-3xl text-5xl font-semibold tracking-tight text-[#1D8B6B] sm:text-6xl">
                 {challenge?.title}
               </h2>
               <p className="mt-4 max-w-2xl text-lg font-semibold leading-7 text-zinc-400">
                 {challenge?.description}
               </p>
+              {snapshot.completed ? (
+                <p className="mt-4 w-fit rounded-full bg-emerald-300/10 px-4 py-2 text-sm font-black text-emerald-300">
+                  Completed - badge unlocked
+                </p>
+              ) : snapshot.progress ? (
+                <p className="mt-4 text-sm font-bold text-zinc-300">
+                  Progress: {snapshot.progress}
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap gap-3">
               {!account ? (
@@ -247,7 +267,13 @@ export default function ChallengeDetail({
             <div>
               <h2 className="text-2xl font-bold">Challenge progress</h2>
               <p className="mt-2 text-sm font-semibold text-zinc-500">
-                Your restricted bankroll, marked against this challenge only.
+                {challenge?.kind === "competition"
+                  ? `Only realized sales count toward rank. ${
+                      snapshot.round
+                        ? `Round ends ${new Date(snapshot.round.ends_at).toLocaleString()}.`
+                        : ""
+                    }`
+                  : "Your restricted bankroll, marked against this challenge only."}
               </p>
             </div>
             {account ? (
@@ -299,6 +325,11 @@ export default function ChallengeDetail({
             <Restriction title="Scoped trades" value="Challenge ledger only" />
             <Restriction title="Market orders" value="Live quote execution" />
           </div>
+          {challenge?.allowed_symbols?.length ? (
+            <p className="mt-5 text-sm font-semibold text-zinc-400">
+              Allowed symbols: {challenge.allowed_symbols.join(", ")}
+            </p>
+          ) : null}
         </section>
 
         <section className="py-8">
@@ -357,7 +388,10 @@ export default function ChallengeDetail({
       </section>
 
       <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
-        <Leaderboard title="Global leaderboard" entries={snapshot.globalLeaderboard} />
+        <Leaderboard
+          title={challenge?.scope === "campus" ? "Campus leaderboard" : "Global leaderboard"}
+          entries={snapshot.globalLeaderboard}
+        />
         <Leaderboard title="Friends leaderboard" entries={snapshot.friendsLeaderboard} />
 
         <section>
@@ -446,8 +480,8 @@ export default function ChallengeDetail({
           <section className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111a2d] p-6 shadow-2xl">
             <h2 className="text-2xl font-black">Leave challenge?</h2>
             <p className="mt-3 text-sm font-semibold leading-6 text-zinc-400">
-              Leaving scrubs your challenge account from leaderboards and resets
-              this challenge’s progress, holdings, and scoped trade history.
+              Leaving removes your current challenge account, holdings, and
+              scoped trade history. Any badge already earned stays unlocked.
             </p>
             <div className="mt-6 flex flex-wrap justify-end gap-3">
               <button
@@ -525,7 +559,7 @@ function Leaderboard({
       <div className="mt-4 space-y-4">
         {entries.length ? (
           entries.slice(0, 6).map((entry) => (
-            <div className="flex items-center justify-between gap-4" key={entry.userId}>
+            <div className="flex items-center justify-between gap-4" key={entry.rank}>
               <span className="min-w-0">
                 <span className="block truncate text-sm font-black">
                   #{entry.rank} {entry.displayName}

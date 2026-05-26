@@ -1,25 +1,41 @@
+import { awardAchievement } from "@/lib/achievements/engine";
 import { getCompanyProfile, getStockQuote } from "@/lib/market/finnhub";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { getCompetitionWindow } from "@/lib/market/market-session";
 import { toMoney, toPrice } from "@/lib/trading/account";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { evaluateGoalRule, type GoalRule } from "./goals";
 import type {
   ChallengeAccount,
   ChallengeDefinition,
   ChallengeHolding,
   ChallengeLeaderboardEntry,
+  ChallengeRound,
   ChallengeTrade,
   FriendProfile,
   Friendship,
 } from "./types";
 
+const definitionSelect =
+  "id,slug,title,subtitle,description,starting_cash,starts_at,ends_at,is_active,created_at,kind,scope,cadence,scoring_mode,rules,allowed_symbols,achievement_slug";
+const accountSelect =
+  "id,challenge_id,round_id,user_id,cash_balance,starting_cash,total_value,realized_gain_loss,unrealized_gain_loss,created_at,updated_at";
+const holdingSelect =
+  "id,challenge_account_id,challenge_id,user_id,symbol,company_name,quantity,average_cost,current_price,daily_change_percent,updated_at";
+const tradeSelect =
+  "id,challenge_account_id,challenge_id,round_id,user_id,symbol,side,quantity,price,total_amount,realized_gain_loss,is_system_liquidation,created_at";
+
 export type ChallengeSnapshot = {
   account: ChallengeAccount | null;
   challenge: ChallengeDefinition | null;
+  completed: boolean;
   friends: FriendProfile[];
   friendships: Friendship[];
   friendsLeaderboard: ChallengeLeaderboardEntry[];
   globalLeaderboard: ChallengeLeaderboardEntry[];
   holdings: ChallengeHolding[];
   pendingFriendRequests: Friendship[];
+  progress: string | null;
+  round: ChallengeRound | null;
   trades: ChallengeTrade[];
 };
 
@@ -29,18 +45,17 @@ export function formatDisplayName(profile?: FriendProfile) {
     .filter(Boolean)
     .join(" ");
 
-  return fullName || profile?.email || "Trader";
+  return fullName || profile?.email?.split("@")[0] || "Trader";
 }
 
 export async function getChallengeBySlug(
-  supabase: SupabaseClient,
-  slug: string
+  service: SupabaseClient,
+  slug: string,
+  campusId?: number | null
 ) {
-  const { data, error } = await supabase
+  const { data, error } = await service
     .from("challenge_definitions")
-    .select(
-      "id,slug,title,subtitle,description,starting_cash,starts_at,ends_at,is_active,created_at"
-    )
+    .select(definitionSelect)
     .eq("slug", slug)
     .maybeSingle();
 
@@ -48,146 +63,261 @@ export async function getChallengeBySlug(
     throw new Error(error.message);
   }
 
-  return data as ChallengeDefinition | null;
+  const challenge = data as ChallengeDefinition | null;
+
+  if (challenge?.scope === "campus" && !campusId) {
+    return null;
+  }
+
+  return challenge;
+}
+
+export async function resolveChallengeRound({
+  campusId,
+  challenge,
+  service,
+}: {
+  campusId?: number | null;
+  challenge: ChallengeDefinition;
+  service: SupabaseClient;
+}) {
+  if (challenge.kind !== "competition") {
+    return null;
+  }
+
+  if (challenge.scope === "campus" && !campusId) {
+    throw new Error("Verify a campus email to access this private competition.");
+  }
+
+  const roundCampusId = challenge.scope === "campus" ? campusId ?? null : null;
+  const now = new Date().toISOString();
+  let query = service
+    .from("challenge_rounds")
+    .select("id,challenge_id,campus_id,starts_at,ends_at,status,benchmark_start_price,benchmark_end_price")
+    .eq("challenge_id", challenge.id)
+    .eq("status", "active")
+    .gt("ends_at", now)
+    .order("starts_at", { ascending: false })
+    .limit(1);
+  query = roundCampusId
+    ? query.eq("campus_id", roundCampusId)
+    : query.is("campus_id", null);
+  const { data: existing, error } = await query.maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (existing) {
+    return existing as ChallengeRound;
+  }
+
+  const window = getCompetitionWindow(
+    challenge.cadence === "daily" ? "daily" : "monthly"
+  );
+  const benchmark =
+    challenge.scoring_mode === "benchmark_spy"
+      ? await getStockQuote("SPY").then((quote) => toPrice(quote.currentPrice))
+      : null;
+  const { data, error: insertError } = await service
+    .from("challenge_rounds")
+    .insert({
+      benchmark_start_price: benchmark,
+      campus_id: roundCampusId,
+      challenge_id: challenge.id,
+      ends_at: window.endsAt,
+      starts_at: window.startsAt,
+      status: "active",
+    })
+    .select("id,challenge_id,campus_id,starts_at,ends_at,status,benchmark_start_price,benchmark_end_price")
+    .single();
+
+  if (insertError) {
+    let duplicateQuery = service
+      .from("challenge_rounds")
+      .select("id,challenge_id,campus_id,starts_at,ends_at,status,benchmark_start_price,benchmark_end_price")
+      .eq("challenge_id", challenge.id)
+      .eq("starts_at", window.startsAt);
+    duplicateQuery = roundCampusId
+      ? duplicateQuery.eq("campus_id", roundCampusId)
+      : duplicateQuery.is("campus_id", null);
+    const { data: concurrentlyCreated } = await duplicateQuery.maybeSingle();
+    if (concurrentlyCreated) {
+      return concurrentlyCreated as ChallengeRound;
+    }
+    throw new Error(insertError.message);
+  }
+
+  return data as ChallengeRound;
 }
 
 export async function getChallengeSnapshot({
+  campusId,
   challenge,
-  supabase,
+  service,
+  session,
   userId,
 }: {
+  campusId?: number | null;
   challenge: ChallengeDefinition;
-  supabase: SupabaseClient;
+  service: SupabaseClient;
+  session?: SupabaseClient;
   userId: string;
 }): Promise<ChallengeSnapshot> {
-  const [
-    accountResult,
-    holdingsResult,
-    tradesResult,
-    leaderboardResult,
-    friendshipsResult,
-  ] = await Promise.all([
-    supabase
-      .from("challenge_accounts")
-      .select(
-        "id,challenge_id,user_id,cash_balance,starting_cash,total_value,realized_gain_loss,unrealized_gain_loss,created_at,updated_at"
-      )
+  const round = await resolveChallengeRound({ campusId, challenge, service });
+  let ownAccountQuery = service
+    .from("challenge_accounts")
+    .select(accountSelect)
+    .eq("challenge_id", challenge.id)
+    .eq("user_id", userId);
+  ownAccountQuery = round
+    ? ownAccountQuery.eq("round_id", round.id)
+    : ownAccountQuery.is("round_id", null);
+  let leaderboardQuery = service
+    .from("challenge_accounts")
+    .select(accountSelect)
+    .eq("challenge_id", challenge.id)
+    .limit(25);
+  leaderboardQuery = round
+    ? leaderboardQuery.eq("round_id", round.id)
+    : leaderboardQuery.is("round_id", null);
+  const [accountResult, friendshipsResult, completionResult] = await Promise.all([
+    ownAccountQuery.maybeSingle(),
+    session
+      ? session
+          .from("friendships")
+          .select("id,requester_id,addressee_id,status,created_at,updated_at")
+          .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`)
+      : Promise.resolve({ data: [], error: null }),
+    service
+      .from("challenge_completions")
+      .select("id")
       .eq("challenge_id", challenge.id)
       .eq("user_id", userId)
       .maybeSingle(),
-    supabase
-      .from("challenge_holdings")
-      .select(
-        "id,challenge_account_id,challenge_id,user_id,symbol,company_name,quantity,average_cost,current_price,daily_change_percent,updated_at"
-      )
-      .eq("challenge_id", challenge.id)
-      .eq("user_id", userId)
-      .order("symbol", { ascending: true }),
-    supabase
-      .from("challenge_trades")
-      .select(
-        "id,challenge_account_id,challenge_id,user_id,symbol,side,quantity,price,total_amount,created_at"
-      )
-      .eq("challenge_id", challenge.id)
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(10),
-    supabase
-      .from("challenge_accounts")
-      .select(
-        "id,challenge_id,user_id,cash_balance,starting_cash,total_value,realized_gain_loss,unrealized_gain_loss,created_at,updated_at"
-      )
-      .eq("challenge_id", challenge.id)
-      .order("total_value", { ascending: false })
-      .limit(25),
-    supabase
-      .from("friendships")
-      .select("id,requester_id,addressee_id,status,created_at,updated_at")
-      .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`),
   ]);
 
-  const firstError = [
-    accountResult.error,
-    holdingsResult.error,
-    tradesResult.error,
-    leaderboardResult.error,
-    friendshipsResult.error,
-  ].find(Boolean);
-
-  if (firstError) {
-    throw new Error(firstError.message);
+  if (accountResult.error || friendshipsResult.error || completionResult.error) {
+    throw new Error(
+      accountResult.error?.message ||
+        friendshipsResult.error?.message ||
+        completionResult.error?.message ||
+        "Challenge data unavailable."
+    );
   }
 
   let account = accountResult.data as ChallengeAccount | null;
-  let holdings = (holdingsResult.data ?? []) as ChallengeHolding[];
+  let holdings: ChallengeHolding[] = [];
+  let trades: ChallengeTrade[] = [];
 
   if (account) {
-    const refreshed = await refreshChallengeAccount({
-      account,
-      holdings,
-      supabase,
-    });
+    const [holdingsResult, tradesResult] = await Promise.all([
+      service.from("challenge_holdings").select(holdingSelect).eq("challenge_account_id", account.id),
+      service
+        .from("challenge_trades")
+        .select(tradeSelect)
+        .eq("challenge_account_id", account.id)
+        .order("created_at", { ascending: false })
+        .limit(challenge.kind === "goal" ? 250 : 50),
+    ]);
+
+    if (holdingsResult.error || tradesResult.error) {
+      throw new Error(holdingsResult.error?.message || tradesResult.error?.message);
+    }
+
+    holdings = (holdingsResult.data ?? []) as ChallengeHolding[];
+    trades = (tradesResult.data ?? []) as ChallengeTrade[];
+    const refreshed = await refreshChallengeAccount({ account, holdings, service });
     account = refreshed.account;
     holdings = refreshed.holdings;
   }
 
-  const leaderboardAccounts = (leaderboardResult.data ??
-    []) as ChallengeAccount[];
+  const leaderboardResult = await leaderboardQuery;
+
+  if (leaderboardResult.error) {
+    throw new Error(leaderboardResult.error.message);
+  }
+
+  const leaderboardAccounts = (leaderboardResult.data ?? []) as ChallengeAccount[];
   const friendships = (friendshipsResult.data ?? []) as Friendship[];
   const friendIds = getAcceptedFriendIds(friendships, userId);
   const profileIds = Array.from(
-    new Set([
-      userId,
-      ...friendIds,
-      ...leaderboardAccounts
+    new Set(
+      leaderboardAccounts
         .map((entry) => entry.user_id)
-        .filter((id): id is string => Boolean(id)),
-    ])
+        .filter((id): id is string => Boolean(id))
+    )
   );
-  const profiles = await getProfiles(supabase, profileIds);
-  const globalLeaderboard = buildLeaderboard(leaderboardAccounts, profiles);
-  const friendsLeaderboard = globalLeaderboard.filter(
-    (entry) => entry.userId === userId || friendIds.includes(entry.userId)
-  );
+  const profiles = await getProfiles(service, profileIds);
+  const rankedLeaderboard = buildLeaderboard(leaderboardAccounts, profiles, challenge, round);
+  const goalProgress =
+    challenge.kind === "goal" && account
+      ? evaluateGoalRule(
+          (challenge.rules ?? {}) as GoalRule,
+          trades,
+          holdings.length
+        )
+      : null;
 
   return {
     account,
     challenge,
+    completed: Boolean(completionResult.data),
     friends: friendIds
       .map((friendId) => profiles.get(friendId))
       .filter((profile): profile is FriendProfile => Boolean(profile)),
     friendships,
-    friendsLeaderboard,
-    globalLeaderboard,
+    friendsLeaderboard: toLeaderboardDto(
+      rankedLeaderboard.filter(
+        (entry) => entry.userId === userId || friendIds.includes(entry.userId)
+      ),
+      userId
+    ),
+    globalLeaderboard: toLeaderboardDto(rankedLeaderboard, userId),
     holdings,
     pendingFriendRequests: friendships.filter(
       (friendship) =>
         friendship.status === "pending" && friendship.addressee_id === userId
     ),
-    trades: (tradesResult.data ?? []) as ChallengeTrade[],
+    progress: goalProgress?.description ?? null,
+    round,
+    trades,
   };
 }
 
 export async function joinChallenge({
+  campusId,
   challenge,
-  supabase,
+  service,
   userId,
 }: {
+  campusId?: number | null;
   challenge: ChallengeDefinition;
-  supabase: SupabaseClient;
+  service: SupabaseClient;
   userId: string;
 }) {
+  const round = await resolveChallengeRound({ campusId, challenge, service });
   const startingCash = toMoney(Number(challenge.starting_cash ?? 100));
-  const { error } = await supabase.from("challenge_accounts").upsert(
-    {
-      challenge_id: challenge.id,
-      cash_balance: startingCash,
-      starting_cash: startingCash,
-      total_value: startingCash,
-      user_id: userId,
-    },
-    { onConflict: "challenge_id,user_id" }
-  );
+  let query = service
+    .from("challenge_accounts")
+    .select("id")
+    .eq("challenge_id", challenge.id)
+    .eq("user_id", userId);
+  query = round ? query.eq("round_id", round.id) : query.is("round_id", null);
+  const { data: existing } = await query.maybeSingle();
+
+  if (existing) {
+    return;
+  }
+
+  const { error } = await service.from("challenge_accounts").insert({
+    challenge_id: challenge.id,
+    cash_balance: startingCash,
+    round_id: round?.id ?? null,
+    starting_cash: startingCash,
+    total_value: startingCash,
+    user_id: userId,
+  });
 
   if (error) {
     throw new Error(error.message);
@@ -195,32 +325,61 @@ export async function joinChallenge({
 }
 
 export async function executeChallengeTrade({
+  accountId,
+  campusId,
   challenge,
   dollarAmount,
+  isSystemLiquidation = false,
   orderMode,
   quantity,
+  roundOverride,
+  service,
   side,
-  supabase,
   symbol,
   userId,
 }: {
+  accountId?: number;
+  campusId?: number | null;
   challenge: ChallengeDefinition;
   dollarAmount: number;
+  isSystemLiquidation?: boolean;
   orderMode: "dollars" | "shares";
   quantity: number;
+  roundOverride?: ChallengeRound | null;
+  service: SupabaseClient;
   side: "buy" | "sell";
-  supabase: SupabaseClient;
   symbol: string;
   userId: string;
 }) {
-  const { data: accountData, error: accountError } = await supabase
+  const allowed = challenge.allowed_symbols?.map((item) => item.toUpperCase()) ?? [];
+
+  if (allowed.length && !allowed.includes(symbol)) {
+    throw new Error(`This challenge only permits: ${allowed.join(", ")}.`);
+  }
+
+  const round =
+    roundOverride === undefined
+      ? await resolveChallengeRound({ campusId, challenge, service })
+      : roundOverride;
+
+  if (round && !isSystemLiquidation && new Date(round.ends_at) <= new Date()) {
+    throw new Error("This competition round has ended.");
+  }
+  if (round && !isSystemLiquidation && new Date(round.starts_at) > new Date()) {
+    throw new Error("This competition round has not opened yet.");
+  }
+
+  let accountQuery = service
     .from("challenge_accounts")
-    .select(
-      "id,challenge_id,user_id,cash_balance,starting_cash,total_value,realized_gain_loss,unrealized_gain_loss,created_at,updated_at"
-    )
+    .select(accountSelect)
     .eq("challenge_id", challenge.id)
-    .eq("user_id", userId)
-    .maybeSingle();
+    .eq("user_id", userId);
+  accountQuery = accountId
+    ? accountQuery.eq("id", accountId)
+    : round
+      ? accountQuery.eq("round_id", round.id)
+      : accountQuery.is("round_id", null);
+  const { data: accountData, error: accountError } = await accountQuery.maybeSingle();
 
   if (accountError) {
     throw new Error(accountError.message);
@@ -234,16 +393,8 @@ export async function executeChallengeTrade({
 
   const [quote, profileResult, holdingsResult] = await Promise.all([
     getStockQuote(symbol),
-    getCompanyProfile(symbol).then(
-      (profile) => ({ profile }),
-      () => ({ profile: null })
-    ),
-    supabase
-      .from("challenge_holdings")
-      .select(
-        "id,challenge_account_id,challenge_id,user_id,symbol,company_name,quantity,average_cost,current_price,daily_change_percent,updated_at"
-      )
-      .eq("challenge_account_id", account.id),
+    getCompanyProfile(symbol).then((profile) => ({ profile }), () => ({ profile: null })),
+    service.from("challenge_holdings").select(holdingSelect).eq("challenge_account_id", account.id),
   ]);
 
   if (holdingsResult.error) {
@@ -260,12 +411,8 @@ export async function executeChallengeTrade({
   );
   const cashBalance = Number(account.cash_balance ?? 0);
 
-  if (price <= 0) {
-    throw new Error("Current market price is unavailable.");
-  }
-
-  if (tradeQuantity <= 0) {
-    throw new Error("Enter a positive dollar amount or share quantity.");
+  if (price <= 0 || tradeQuantity <= 0) {
+    throw new Error("Current market price or order quantity is unavailable.");
   }
 
   if (side === "buy" && cashBalance < totalAmount) {
@@ -284,7 +431,7 @@ export async function executeChallengeTrade({
       price,
       profileName: profileResult.profile?.name,
       quantity: tradeQuantity,
-      supabase,
+      service,
       symbol,
       userId,
     });
@@ -294,26 +441,26 @@ export async function executeChallengeTrade({
       existingHolding,
       price,
       quantity: tradeQuantity,
-      supabase,
+      service,
     });
   }
 
-  const updatedCash =
-    side === "buy"
-      ? toMoney(cashBalance - totalAmount)
-      : toMoney(cashBalance + totalAmount);
   const realizedDelta =
     side === "sell"
       ? toMoney(
           (price - Number(existingHolding?.average_cost ?? price)) * tradeQuantity
         )
       : 0;
-
-  const { error: tradeError } = await supabase.from("challenge_trades").insert({
+  const updatedCash =
+    side === "buy" ? toMoney(cashBalance - totalAmount) : toMoney(cashBalance + totalAmount);
+  const { error: tradeError } = await service.from("challenge_trades").insert({
     challenge_account_id: account.id,
     challenge_id: challenge.id,
+    is_system_liquidation: isSystemLiquidation,
     price,
     quantity: tradeQuantity,
+    realized_gain_loss: realizedDelta,
+    round_id: round?.id ?? null,
     side,
     symbol,
     total_amount: totalAmount,
@@ -330,51 +477,120 @@ export async function executeChallengeTrade({
       cash_balance: updatedCash,
       realized_gain_loss: toMoney(Number(account.realized_gain_loss ?? 0) + realizedDelta),
     },
-    supabase,
+    service,
   });
 
-  return { price, quantity: tradeQuantity, side, symbol, totalAmount };
+  if (side === "sell" && challenge.kind === "goal") {
+    await evaluateAndAwardGoal({ account, challenge, service, userId });
+  }
+
+  return { price, quantity: tradeQuantity, realizedGainLoss: realizedDelta, side, symbol, totalAmount };
+}
+
+export async function settleChallengeAccount({
+  account,
+  challenge,
+  round,
+  service,
+}: {
+  account: ChallengeAccount;
+  challenge: ChallengeDefinition;
+  round: ChallengeRound;
+  service: SupabaseClient;
+}) {
+  const { data } = await service
+    .from("challenge_holdings")
+    .select(holdingSelect)
+    .eq("challenge_account_id", account.id);
+
+  for (const holding of (data ?? []) as ChallengeHolding[]) {
+    if (Number(holding.quantity ?? 0) > 0 && holding.symbol) {
+      await executeChallengeTrade({
+        accountId: account.id,
+        challenge,
+        isSystemLiquidation: true,
+        dollarAmount: 0,
+        orderMode: "shares",
+        quantity: Number(holding.quantity),
+        roundOverride: round,
+        service,
+        side: "sell",
+        symbol: holding.symbol.toUpperCase(),
+        userId: account.user_id as string,
+      });
+    }
+  }
+}
+
+async function evaluateAndAwardGoal({
+  account,
+  challenge,
+  service,
+  userId,
+}: {
+  account: ChallengeAccount;
+  challenge: ChallengeDefinition;
+  service: SupabaseClient;
+  userId: string;
+}) {
+  const [tradesResult, holdingsResult] = await Promise.all([
+    service.from("challenge_trades").select(tradeSelect).eq("challenge_account_id", account.id),
+    service.from("challenge_holdings").select("id").eq("challenge_account_id", account.id),
+  ]);
+  const progress = evaluateGoalRule(
+    (challenge.rules ?? {}) as GoalRule,
+    (tradesResult.data ?? []) as ChallengeTrade[],
+    holdingsResult.data?.length ?? 0
+  );
+
+  if (!progress.completed) {
+    return;
+  }
+
+  await service.from("challenge_completions").upsert(
+    { challenge_id: challenge.id, user_id: userId },
+    { onConflict: "challenge_id,user_id", ignoreDuplicates: true }
+  );
+
+  if (challenge.achievement_slug) {
+    await awardAchievement(service, userId, challenge.achievement_slug);
+  }
 }
 
 async function refreshChallengeAccount({
   account,
   holdings,
-  supabase,
+  service,
 }: {
   account: ChallengeAccount;
   holdings: ChallengeHolding[];
-  supabase: SupabaseClient;
+  service: SupabaseClient;
 }) {
   const quoteResults = await Promise.allSettled(
-    holdings.map(async (holding) => {
-      const symbol = holding.symbol?.toUpperCase() ?? "";
-      return [holding.id, await getStockQuote(symbol)] as const;
-    })
+    holdings.map(async (holding) => [
+      holding.id,
+      await getStockQuote(holding.symbol?.toUpperCase() ?? ""),
+    ] as const)
   );
   const quoteMap = new Map(
-    quoteResults.flatMap((result) =>
-      result.status === "fulfilled" ? [result.value] : []
-    )
+    quoteResults.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))
   );
   const refreshedHoldings = holdings.map((holding) => {
     const quote = quoteMap.get(holding.id);
-
-    if (!quote) {
-      return holding;
-    }
-
-    return {
-      ...holding,
-      current_price: toPrice(quote.currentPrice),
-      daily_change_percent: Number(quote.changePercent.toFixed(4)),
-    };
+    return quote
+      ? {
+          ...holding,
+          current_price: toPrice(quote.currentPrice),
+          daily_change_percent: Number(quote.changePercent.toFixed(4)),
+        }
+      : holding;
   });
 
   await Promise.all(
     refreshedHoldings
       .filter((holding) => quoteMap.has(holding.id))
       .map((holding) =>
-        supabase
+        service
           .from("challenge_holdings")
           .update({
             current_price: holding.current_price,
@@ -385,33 +601,32 @@ async function refreshChallengeAccount({
       )
   );
 
-  const updatedAccount = await recalculateChallengeAccount({
-    account,
+  return {
+    account: await recalculateChallengeAccount({
+      account,
+      holdings: refreshedHoldings,
+      service,
+    }),
     holdings: refreshedHoldings,
-    supabase,
-  });
-
-  return { account: updatedAccount, holdings: refreshedHoldings };
+  };
 }
 
 async function recalculateChallengeAccount({
   account,
   holdings,
-  supabase,
+  service,
 }: {
   account: ChallengeAccount;
   holdings?: ChallengeHolding[];
-  supabase: SupabaseClient;
+  service: SupabaseClient;
 }) {
   const currentHoldings =
     holdings ??
-    ((await supabase
+    (((await service
       .from("challenge_holdings")
-      .select(
-        "id,challenge_account_id,challenge_id,user_id,symbol,company_name,quantity,average_cost,current_price,daily_change_percent,updated_at"
-      )
+      .select(holdingSelect)
       .eq("challenge_account_id", account.id)).data as ChallengeHolding[] | null) ??
-    [];
+      []);
   const holdingsValue = currentHoldings.reduce(
     (total, holding) =>
       total + Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0),
@@ -424,20 +639,18 @@ async function recalculateChallengeAccount({
         Number(holding.quantity ?? 0),
     0
   );
-  const totalEquity = toMoney(Number(account.cash_balance ?? 0) + holdingsValue);
-  const { data, error } = await supabase
+  const totalValue = toMoney(Number(account.cash_balance ?? 0) + holdingsValue);
+  const { data, error } = await service
     .from("challenge_accounts")
     .update({
       cash_balance: toMoney(Number(account.cash_balance ?? 0)),
       realized_gain_loss: toMoney(Number(account.realized_gain_loss ?? 0)),
-      total_value: totalEquity,
+      total_value: totalValue,
       unrealized_gain_loss: toMoney(unrealizedGainLoss),
       updated_at: new Date().toISOString(),
     })
     .eq("id", account.id)
-    .select(
-      "id,challenge_id,user_id,cash_balance,starting_cash,total_value,realized_gain_loss,unrealized_gain_loss,created_at,updated_at"
-    )
+    .select(accountSelect)
     .single();
 
   if (error) {
@@ -454,7 +667,7 @@ async function upsertChallengeHolding({
   price,
   profileName,
   quantity,
-  supabase,
+  service,
   symbol,
   userId,
 }: {
@@ -464,54 +677,42 @@ async function upsertChallengeHolding({
   price: number;
   profileName?: string;
   quantity: number;
-  supabase: SupabaseClient;
+  service: SupabaseClient;
   symbol: string;
   userId: string;
 }) {
-  const existingQuantity = Number(existingHolding?.quantity ?? 0);
-  const existingAverage = Number(existingHolding?.average_cost ?? 0);
-  const nextQuantity = Number((existingQuantity + quantity).toFixed(6));
-  const averageCost = toPrice(
-    existingQuantity > 0
-      ? (existingQuantity * existingAverage + quantity * price) / nextQuantity
-      : price
-  );
-
   if (existingHolding) {
-    const { error } = await supabase
+    const oldQuantity = Number(existingHolding.quantity ?? 0);
+    const newQuantity = oldQuantity + quantity;
+    const averageCost = toPrice(
+      (oldQuantity * Number(existingHolding.average_cost ?? price) + quantity * price) /
+        newQuantity
+    );
+    const { error } = await service
       .from("challenge_holdings")
       .update({
         average_cost: averageCost,
-        company_name: profileName || existingHolding.company_name,
         current_price: price,
-        daily_change_percent: dailyChangePercent,
-        quantity: nextQuantity,
-        updated_at: new Date().toISOString(),
+        daily_change_percent: Number(dailyChangePercent.toFixed(4)),
+        quantity: newQuantity,
       })
       .eq("id", existingHolding.id);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
+    if (error) throw new Error(error.message);
     return;
   }
 
-  const { error } = await supabase.from("challenge_holdings").insert({
-    average_cost: averageCost,
+  const { error } = await service.from("challenge_holdings").insert({
+    average_cost: price,
     challenge_account_id: account.id,
     challenge_id: account.challenge_id,
     company_name: profileName || symbol,
     current_price: price,
-    daily_change_percent: dailyChangePercent,
-    quantity: nextQuantity,
+    daily_change_percent: Number(dailyChangePercent.toFixed(4)),
+    quantity,
     symbol,
     user_id: userId,
   });
-
-  if (error) {
-    throw new Error(error.message);
-  }
+  if (error) throw new Error(error.message);
 }
 
 async function reduceChallengeHolding({
@@ -519,64 +720,38 @@ async function reduceChallengeHolding({
   existingHolding,
   price,
   quantity,
-  supabase,
+  service,
 }: {
   dailyChangePercent: number;
   existingHolding?: ChallengeHolding;
   price: number;
   quantity: number;
-  supabase: SupabaseClient;
+  service: SupabaseClient;
 }) {
-  if (!existingHolding) {
-    throw new Error("No challenge holding exists for this symbol.");
-  }
-
-  const nextQuantity = Number(
-    (Number(existingHolding.quantity ?? 0) - quantity).toFixed(6)
-  );
-
-  if (nextQuantity <= 0) {
-    const { error } = await supabase
-      .from("challenge_holdings")
-      .delete()
-      .eq("id", existingHolding.id);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    return;
-  }
-
-  const { error } = await supabase
-    .from("challenge_holdings")
-    .update({
-      current_price: price,
-      daily_change_percent: dailyChangePercent,
-      quantity: nextQuantity,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", existingHolding.id);
-
-  if (error) {
-    throw new Error(error.message);
-  }
+  if (!existingHolding) throw new Error("No challenge holding exists for this symbol.");
+  const remaining = Number(existingHolding.quantity ?? 0) - quantity;
+  const operation =
+    remaining <= 0
+      ? service.from("challenge_holdings").delete().eq("id", existingHolding.id)
+      : service
+          .from("challenge_holdings")
+          .update({
+            current_price: price,
+            daily_change_percent: Number(dailyChangePercent.toFixed(4)),
+            quantity: remaining,
+          })
+          .eq("id", existingHolding.id);
+  const { error } = await operation;
+  if (error) throw new Error(error.message);
 }
 
-async function getProfiles(supabase: SupabaseClient, userIds: string[]) {
-  if (!userIds.length) {
-    return new Map<string, FriendProfile>();
-  }
-
-  const { data, error } = await supabase
-    .from("friend_profiles")
+async function getProfiles(service: SupabaseClient, userIds: string[]) {
+  if (!userIds.length) return new Map<string, FriendProfile>();
+  const { data, error } = await service
+    .from("users")
     .select('auth_user_id,email,"First Name","Last Name"')
     .in("auth_user_id", userIds);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  if (error) throw new Error(error.message);
   return new Map(
     ((data ?? []) as FriendProfile[])
       .filter((profile) => profile.auth_user_id)
@@ -595,36 +770,72 @@ function getAcceptedFriendIds(friendships: Friendship[], userId: string) {
     .filter((id): id is string => Boolean(id));
 }
 
-function buildLeaderboard(
+export function buildLeaderboard(
   accounts: ChallengeAccount[],
-  profiles: Map<string, FriendProfile>
+  profiles: Map<string, FriendProfile>,
+  challenge: ChallengeDefinition,
+  round: ChallengeRound | null
 ) {
-  return accounts
-    .map((account) => {
-      const startingCash = Number(account.starting_cash ?? 100);
-      const totalEquity = Number(account.total_value ?? startingCash);
-      const gainLoss = toMoney(totalEquity - startingCash);
+  const benchmarkReturn =
+    round?.benchmark_start_price && round.benchmark_end_price
+      ? ((round.benchmark_end_price - round.benchmark_start_price) /
+          round.benchmark_start_price) *
+        100
+      : 0;
+  const entries = accounts.map((account) => {
+    const startingCash = Number(account.starting_cash ?? 100);
+    const equityGain = Number(account.total_value ?? startingCash) - startingCash;
+    const realized = Number(account.realized_gain_loss ?? 0);
+    const gainLoss = challenge.kind === "competition" ? realized : equityGain;
+    const gainLossPercent = startingCash > 0 ? (gainLoss / startingCash) * 100 : 0;
+    const score =
+      challenge.scoring_mode === "benchmark_spy"
+        ? gainLossPercent - benchmarkReturn
+        : challenge.scoring_mode === "realized_return"
+          ? gainLossPercent
+          : gainLoss;
 
-      return {
-        displayName: formatDisplayName(
-          account.user_id ? profiles.get(account.user_id) : undefined
-        ),
-        gainLoss,
-        gainLossPercent:
-          startingCash > 0 ? Number(((gainLoss / startingCash) * 100).toFixed(2)) : 0,
-        rank: 0,
-        totalEquity,
-        userId: account.user_id ?? "",
-      };
-    })
-    .sort((left, right) => right.totalEquity - left.totalEquity)
-    .map((entry, index) => ({ ...entry, rank: index + 1 }));
+    return {
+      displayName: formatDisplayName(
+        account.user_id ? profiles.get(account.user_id) : undefined
+      ),
+      gainLoss: toMoney(gainLoss),
+      gainLossPercent: Number(gainLossPercent.toFixed(2)),
+      rank: 0,
+      score,
+      totalEquity: Number(account.total_value ?? startingCash),
+      userId: account.user_id ?? "",
+    };
+  });
+  const ascending = challenge.scoring_mode === "realized_loss";
+
+  return entries
+    .sort((left, right) => (ascending ? left.score - right.score : right.score - left.score))
+    .map((entry, index) => ({
+      displayName: entry.displayName,
+      gainLoss: entry.gainLoss,
+      gainLossPercent: entry.gainLossPercent,
+      rank: index + 1,
+      totalEquity: entry.totalEquity,
+      userId: entry.userId,
+    }));
+}
+
+function toLeaderboardDto(
+  entries: ReturnType<typeof buildLeaderboard>,
+  currentUserId: string
+): ChallengeLeaderboardEntry[] {
+  return entries.map((entry) => ({
+    displayName: entry.displayName,
+    gainLoss: entry.gainLoss,
+    gainLossPercent: entry.gainLossPercent,
+    isCurrentUser: entry.userId === currentUserId,
+    rank: entry.rank,
+    totalEquity: entry.totalEquity,
+  }));
 }
 
 function getQuantity(quantity: number) {
-  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000000) {
-    return 0;
-  }
-
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000000) return 0;
   return Number(quantity.toFixed(6));
 }

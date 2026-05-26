@@ -1,5 +1,6 @@
 import { apiOk } from "@/lib/api/responses";
 import { awardAchievement } from "@/lib/achievements/engine";
+import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
 import { guardMutation, requireSupabaseUser, routeError } from "@/lib/api/guards";
 import {
   getChallengeBySlug,
@@ -7,6 +8,7 @@ import {
   joinChallenge,
 } from "@/lib/challenges/account";
 import { revalidatePath } from "next/cache";
+import { createServiceClient } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
 
@@ -29,18 +31,28 @@ export async function POST(
     }
 
     const { supabase, user } = auth;
+    const service = createServiceClient();
+    await ensurePrimaryCampusMembership(service, user);
+    const campus = await getCampusStatus(service, user);
 
-    const challenge = await getChallengeBySlug(supabase, slug);
+    const challenge = await getChallengeBySlug(service, slug, campus.campus?.id);
 
     if (!challenge || !challenge.is_active) {
       throw new Error("Challenge is not available.");
     }
 
-    await joinChallenge({ challenge, supabase, userId: user.id });
-    await awardAchievement(supabase, user.id, "challenge-accepted");
-    const snapshot = await getChallengeSnapshot({
+    await joinChallenge({
+      campusId: campus.campus?.id,
       challenge,
-      supabase,
+      service,
+      userId: user.id,
+    });
+    await awardAchievement(service, user.id, "challenge-accepted");
+    const snapshot = await getChallengeSnapshot({
+      campusId: campus.campus?.id,
+      challenge,
+      service,
+      session: supabase,
       userId: user.id,
     });
 
