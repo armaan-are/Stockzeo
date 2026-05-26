@@ -1,4 +1,6 @@
 import { readMarketCache } from "@/lib/market/cache";
+import { readThroughStoredCandleRange } from "@/lib/market/candle-store";
+import { getLatestRegularMarketTimestamp } from "@/lib/market/market-session";
 
 const FINNHUB_BASE_URL = "https://finnhub.io/api/v1";
 const YAHOO_CHART_BASE_URL = "https://query1.finance.yahoo.com/v8/finance/chart";
@@ -225,26 +227,30 @@ export async function searchStocks(query: string) {
     .slice(0, 12);
 }
 
-export async function getStockQuote(symbol: string): Promise<MarketQuote> {
-  const yahooQuote = await getYahooQuote(symbol).catch(() => null);
+export async function getStockQuote(
+  symbol: string,
+  options: { refreshMs?: number } = {}
+): Promise<MarketQuote> {
+  const refreshMs = options.refreshMs ?? QUOTE_TTL_MS;
+  const yahooQuote = await getYahooQuote(symbol, refreshMs).catch(() => null);
 
   if (yahooQuote) {
     return yahooQuote;
   }
 
-  return getFinnhubQuote(symbol);
+  return getFinnhubQuote(symbol, refreshMs);
 }
 
-async function getFinnhubQuote(symbol: string): Promise<MarketQuote> {
+async function getFinnhubQuote(symbol: string, refreshMs: number): Promise<MarketQuote> {
   const ticker = getTicker(symbol);
   const data = await readMarketCache({
-    key: `finnhub:quote:${ticker}`,
+    key: `finnhub:quote:${ticker}:${refreshMs}`,
     load: () =>
       finnhubRequest<Record<string, number>>("/quote", {
         symbol: ticker,
       }),
     staleMs: 2 * 60 * 1000,
-    ttlMs: QUOTE_TTL_MS,
+    ttlMs: refreshMs,
   });
   const currentPrice = Number(data.c ?? 0);
 
@@ -265,11 +271,10 @@ async function getFinnhubQuote(symbol: string): Promise<MarketQuote> {
   };
 }
 
-async function getYahooQuote(symbol: string): Promise<MarketQuote> {
+async function getYahooQuote(symbol: string, refreshMs: number): Promise<MarketQuote> {
   const ticker = getTicker(symbol);
-  const cacheBucket = Math.floor(Date.now() / QUOTE_TTL_MS);
   const data = await readMarketCache({
-    key: `yahoo:quote:${ticker}:${cacheBucket}`,
+    key: `yahoo:quote:${ticker}:${refreshMs}`,
     load: () =>
       yahooChartRequest<YahooChartResponse>(ticker, {
         includePrePost: "false",
@@ -277,7 +282,7 @@ async function getYahooQuote(symbol: string): Promise<MarketQuote> {
         range: "5d",
       }),
     staleMs: 2 * 60 * 1000,
-    ttlMs: QUOTE_TTL_MS,
+    ttlMs: refreshMs,
   });
   const result = data.chart?.result?.[0];
   const meta = result?.meta;
@@ -348,36 +353,98 @@ export async function getCompanyProfile(symbol: string) {
 export async function getCandles(
   symbol: string,
   days = 90,
-  options: { to?: number } = {}
+  options: { to?: number; trailingHours?: number } = {}
 ) {
   const ticker = getTicker(symbol);
   const to = options.to ?? Math.floor(Date.now() / 1000);
-  const from = to - days * 24 * 60 * 60;
+  const trailingHours = options.trailingHours ?? days * 24;
+  const from = to - trailingHours * 60 * 60;
+  const interval = getYahooInterval(days);
+  const cacheScope = options.to
+    ? `${trailingHours}h:${Math.floor(to / getCandleBucketSeconds(interval))}`
+    : `${trailingHours}h:latest`;
+  const ttlMs = interval === "1m" ? 5 * 60 * 1000 : CANDLES_TTL_MS;
+  const useStoredCandles = !options.to && isStoredCandleInterval(interval);
+  const providerTo = useStoredCandles
+    ? getLatestRegularMarketTimestamp(to)
+    : to;
+
+  if (providerTo <= from) {
+    return [];
+  }
+
+  const storedCandles =
+    useStoredCandles
+      ? await readThroughStoredCandleRange({
+          fetchMissing: ({ from: missingFrom, to: missingTo }) =>
+            fetchProviderCandles({
+              cacheScope: `stored:${missingFrom}:${missingTo}`,
+              from: missingFrom,
+              interval,
+              symbol: ticker,
+              to: missingTo,
+              ttlMs,
+            }),
+          from,
+          interval,
+          symbol: ticker,
+          to: providerTo,
+        })
+      : null;
+
+  if (storedCandles) {
+    return storedCandles;
+  }
+
+  return fetchProviderCandles({
+    cacheScope,
+    from,
+    interval,
+    symbol: ticker,
+    to: providerTo,
+    ttlMs,
+  });
+}
+
+async function fetchProviderCandles({
+  cacheScope,
+  from,
+  interval,
+  symbol,
+  to,
+  ttlMs,
+}: {
+  cacheScope: string;
+  from: number;
+  interval: "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo";
+  symbol: string;
+  to: number;
+  ttlMs: number;
+}) {
   const yahooCandles = await getYahooCandles(
-    ticker,
+    symbol,
     from,
     to,
-    getYahooInterval(days),
-    days
-  );
+    interval,
+    cacheScope
+  ).catch(() => []);
 
   if (yahooCandles.length) {
     return yahooCandles;
   }
 
-  const resolution = days <= 1 ? "15" : days <= 7 ? "60" : "D";
-  const cacheBucket = Math.floor(to / (15 * 60));
+  const resolution = interval === "1m" ? "1" : interval === "1h" ? "60" : "D";
   const data = await readMarketCache({
-    key: `finnhub:candles:${ticker}:${days}:${resolution}:${cacheBucket}`,
+    key: `finnhub:candles:${symbol}:${resolution}:${cacheScope}`,
     load: () =>
       finnhubRequest<FinnhubCandleResponse>("/stock/candle", {
         from,
         resolution,
-        symbol: ticker,
+        symbol,
         to,
       }),
     staleMs: 24 * 60 * 60 * 1000,
-    ttlMs: CANDLES_TTL_MS,
+    ttlMs,
   });
 
   if (data.s !== "ok" || !data.c?.length || !data.t?.length) {
@@ -398,12 +465,12 @@ async function getYahooCandles(
   ticker: string,
   from: number,
   to: number,
-  interval: "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo",
-  days: number
+  interval: "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo",
+  cacheScope: string
 ) {
-  const cacheBucket = Math.floor(to / (60 * 60));
+  const ttlMs = interval === "1m" ? 5 * 60 * 1000 : CANDLES_TTL_MS;
   const data = await readMarketCache({
-    key: `yahoo:candles:${ticker}:${days}:${interval}:${cacheBucket}`,
+    key: `yahoo:candles:${ticker}:${interval}:${cacheScope}`,
     load: () =>
       yahooChartRequest<YahooChartResponse>(ticker, {
         events: "history",
@@ -413,7 +480,7 @@ async function getYahooCandles(
         period2: to,
       }),
     staleMs: 24 * 60 * 60 * 1000,
-    ttlMs: CANDLES_TTL_MS,
+    ttlMs,
   });
   const result = data.chart?.result?.[0];
   const quote = result?.indicators?.quote?.[0];
@@ -451,9 +518,11 @@ async function getYahooCandles(
     .filter((point): point is CandlePoint => point !== null);
 }
 
-function getYahooInterval(days: number): "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo" {
+function getYahooInterval(
+  days: number
+): "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo" {
   if (days <= 1) {
-    return "5m";
+    return "1m";
   }
 
   if (days <= 7) {
@@ -469,6 +538,18 @@ function getYahooInterval(days: number): "5m" | "15m" | "1h" | "1d" | "1wk" | "1
   }
 
   return "1mo";
+}
+
+function getCandleBucketSeconds(
+  interval: "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo"
+) {
+  return interval === "1m" ? 5 * 60 : 60 * 60;
+}
+
+function isStoredCandleInterval(
+  interval: "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo"
+): interval is "1m" | "1h" | "1d" {
+  return interval === "1m" || interval === "1h" || interval === "1d";
 }
 
 export async function getCompanyNews(symbol: string) {

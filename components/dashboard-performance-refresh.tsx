@@ -16,9 +16,5 @@ export default function DashboardPerformanceRefresh() {
     return () => window.clearInterval(intervalId);
   }, [router]);
 
-  return (
-    <p className="mt-2 text-xs font-semibold text-zinc-500">
-      Updates every 5 minutes
-    </p>
-  );
+  return null;
 }

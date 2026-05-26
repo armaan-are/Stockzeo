@@ -1,6 +1,6 @@
 # Stockzeo Trading API
 
-Stockzeo keeps all trading mutations server-side. Client code can request an order, but the server fetches the current Finnhub quote before it writes holdings, trades, portfolio totals, or portfolio history.
+Stockzeo keeps all trading mutations server-side. Client code can request an order, but the server obtains the current provider quote before it writes holdings, trades, portfolio totals, or portfolio history.
 
 ## Balance Model
 
@@ -14,11 +14,29 @@ Stockzeo tracks cash and invested portfolio value separately:
 
 ## Market Data Cache
 
-Finnhub data is read through a server-side cache in `lib/market/cache.ts`.
-Quote data uses a short TTL so trading screens stay near realtime, while
-profiles, candles, search, and news use longer TTLs to avoid exceeding the
-60-calls-per-minute Finnhub limit. Cache misses are deduplicated per key, and
-stale data can be reused briefly if Finnhub is slow or unavailable.
+Provider data is read through `lib/market/cache.ts`. In production it persists
+provider responses in the server-only `market_data_cache` Supabase table. A
+database refresh claim lets only one request refill an expired symbol/range
+entry; other users read that same cached result instead of each polling Yahoo
+or Finnhub independently.
+
+Quotes use a short TTL so order validation stays current. The dashboard uses
+shared one-minute candles over the trailing 24 hours for `1D` performance and
+hourly candles over the trailing 120 or 168 hours for `5D` and `1W`. `1M`,
+`3M`, and `1YR` use shared daily candles.
+One-minute series and dashboard display quotes are refreshed at most once
+every five minutes globally, while longer-lived provider payloads use longer
+TTLs and stale fallback behavior.
+Completed minute, hourly, and daily bars are permanently upserted into
+`market_price_candles`; `market_candle_coverage` records ranges already
+checked, including closed-market gaps. A later user requesting an overlapping
+chart reads those saved bars and causes only an uncovered tail or expanded
+prefix to be requested from the provider.
+When the regular market is closed, chart series hold their last verified value
+flat; weekend and U.S. market-holiday closures are identified in the dashboard.
+The market cache tables are RLS-protected with no browser-accessible policy.
+Only the app server's Supabase service-role client can claim or write provider
+data, so cached prices cannot be injected by an authenticated frontend.
 
 ## Environment
 
@@ -26,9 +44,10 @@ Required for market data:
 
 ```bash
 FINNHUB_API_KEY=your_finnhub_key
+SUPABASE_SERVICE_ROLE_KEY=your_server_only_supabase_service_role_key
 ```
 
-`NEXT_PUBLIC_FINNHUB_API_KEY` is also read as a local fallback, but production should use `FINNHUB_API_KEY` so the token stays server-only.
+`NEXT_PUBLIC_FINNHUB_API_KEY` is also read as a local fallback, but production should use `FINNHUB_API_KEY` so the token stays server-only. Never expose `SUPABASE_SERVICE_ROLE_KEY` with a `NEXT_PUBLIC_` name or in browser code.
 
 ## API Routes
 
@@ -53,19 +72,22 @@ Response:
 
 ### `GET /api/market/stocks/:symbol`
 
-Returns quote, company profile, 180 daily candles, and recent company news.
-If Finnhub rejects historical candles for the configured plan, the response
-still returns quote/profile/news data and supplies a small quote-based session
-chart fallback using previous close, open, low, high, and current price.
+Returns quote, company profile, range-appropriate candles, and recent company news.
+Historical candles are read from the shared Supabase candle store first and
+only missing ranges are requested from the provider. If historical prices are
+unavailable, the route returns no candle series rather than fabricating chart
+points from a current quote.
 
 ### `GET /api/market/trending`
 
-Returns Stockzeo's internally tracked discovery symbols enriched with Finnhub
-quote/profile data. The tracked source list lives in `lib/market/trending.ts`.
+Returns Stockzeo's internally tracked discovery symbols enriched with provider
+quote/profile data. The complete result is computed once per New York calendar
+day and shared across all users and dashboard/trade views. The tracked source
+list lives in `lib/market/trending.ts`.
 
 ### `GET /api/market/news`
 
-Returns broad market news from Finnhub for the `/trade` discovery page.
+Returns broad market news for the `/trade` discovery page.
 
 ### `POST /api/portfolio/deposit`
 
@@ -111,7 +133,7 @@ Dollar-based orders are also supported for fractional-share buys/sells:
 Server behavior:
 
 - Authenticates through Supabase session cookies.
-- Fetches the current Finnhub quote server-side.
+- Fetches or reuses the current server-cached provider quote.
 - Rejects buys with insufficient cash.
 - Rejects sells with insufficient shares.
 - Writes `holdings`, `trades`, cash balance, invested portfolio value, and today's `portfolio_history` snapshot.

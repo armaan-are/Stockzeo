@@ -1,25 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { starterWatchlistSymbols } from "@/lib/onboarding/constants";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
-
-export async function ensureStarterWatchlist(
-  supabase: SupabaseClient,
-  userId: string
-) {
-  const { error } = await supabase.from("watchlist_items").upsert(
-    starterWatchlistSymbols.map((symbol) => ({
-      symbol,
-      user_id: userId,
-    })),
-    {
-      ignoreDuplicates: true,
-      onConflict: "user_id,symbol",
-    }
-  );
-
-  return error;
-}
 
 export async function markOnboardingCompleted(
   supabase: SupabaseClient,

@@ -11,11 +11,10 @@ Admin access is controlled by the `admin_roles` table. For MVP, `aa220759@icloud
 
 ## Console capabilities
 
-- Review users, portfolios, holdings, trades, watchlists, challenges, achievements, challenge trades, and audit logs.
+- Review users, portfolios, holdings, trades, challenges, achievements, challenge trades, and audit logs.
 - Inspect market API health.
 - Prepare CRUD operations for achievements and challenge definitions.
 
 ## Safety
 
 Admin checks happen server-side. Normal profile role text is not trusted for admin authorization.
-

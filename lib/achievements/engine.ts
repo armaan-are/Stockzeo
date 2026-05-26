@@ -23,29 +23,22 @@ export const achievementSeeds = [
     slug: "green-ledger",
   },
   {
-    description: "Add your first symbol to a watchlist.",
-    display_order: 4,
-    icon: "WL",
-    name: "Watchlist Started",
-    slug: "watchlist-started",
-  },
-  {
     description: "Join your first challenge.",
-    display_order: 5,
+    display_order: 4,
     icon: "CH",
     name: "Challenge Accepted",
     slug: "challenge-accepted",
   },
   {
     description: "Place a trade inside a challenge bankroll.",
-    display_order: 6,
+    display_order: 5,
     icon: "CT",
     name: "Challenge Trader",
     slug: "challenge-trader",
   },
   {
     description: "Grow total account value above the starter balance.",
-    display_order: 7,
+    display_order: 6,
     icon: "UP",
     name: "Above Water",
     slug: "above-water",
@@ -96,4 +89,3 @@ export async function evaluatePortfolioAchievements(
     await awardAchievement(supabase, userId, "above-water");
   }
 }
-

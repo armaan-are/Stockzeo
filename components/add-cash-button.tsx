@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 
@@ -61,7 +62,15 @@ export default function AddCashButton() {
         onClick={() => setIsOpen(true)}
         type="button"
       >
-        <span className="text-3xl font-black text-emerald-300">+</span>
+        <Image
+          alt=""
+          aria-hidden="true"
+          className="h-8 w-8 [image-rendering:pixelated]"
+          height={32}
+          src="/icons/stockzeo-pixel/action-add-cash.png"
+          unoptimized
+          width={32}
+        />
         <span className="block text-xl font-black leading-none text-white">
           Add Cash
         </span>

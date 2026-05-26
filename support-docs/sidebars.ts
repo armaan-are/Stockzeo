@@ -12,7 +12,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Trading",
-      items: ["trading/dashboard", "trading/portfolio-holdings", "trading/buy-sell", "trading/watchlists", "trading/market-data"],
+      items: ["trading/dashboard", "trading/portfolio-holdings", "trading/buy-sell", "trading/market-data"],
     },
     {
       type: "category",

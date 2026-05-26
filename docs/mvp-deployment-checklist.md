@@ -6,11 +6,13 @@
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `NEXT_PUBLIC_SITE_URL`
 - `FINNHUB_API_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (server secret only; never expose to client code)
 
 ## Supabase
 
 - Run `docs/supabase-mvp.sql`.
 - Confirm RLS is enabled on every public app table.
+- Confirm `market_data_cache`, `market_price_candles`, and `market_candle_coverage` have no `anon` or `authenticated` policies and their service-role refresh/coverage functions are installed.
 - Confirm `aa220759@icloud.com` exists in `admin_roles`.
 - Configure Google OAuth provider.
 - Configure Apple OAuth provider.
@@ -32,4 +34,3 @@
 - Run `npm run build`.
 - Deploy Docusaurus independently for MVP.
 - Update the main app `/support` page or hosting config with the deployed docs URL.
-

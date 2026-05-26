@@ -4,15 +4,15 @@ import ComponentCreator from '@docusaurus/ComponentCreator';
 export default [
   {
     path: '/',
-    component: ComponentCreator('/', '63f'),
+    component: ComponentCreator('/', '89d'),
     routes: [
       {
         path: '/',
-        component: ComponentCreator('/', 'ef1'),
+        component: ComponentCreator('/', '077'),
         routes: [
           {
             path: '/',
-            component: ComponentCreator('/', 'ee1'),
+            component: ComponentCreator('/', '916'),
             routes: [
               {
                 path: '/account/create-account',
@@ -89,12 +89,6 @@ export default [
               {
                 path: '/trading/portfolio-holdings',
                 component: ComponentCreator('/trading/portfolio-holdings', '14c'),
-                exact: true,
-                sidebar: "docs"
-              },
-              {
-                path: '/trading/watchlists',
-                component: ComponentCreator('/trading/watchlists', 'dea'),
                 exact: true,
                 sidebar: "docs"
               },

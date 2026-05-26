@@ -9,9 +9,15 @@ import OnboardingModal from "@/components/onboarding-modal";
 import PerformanceChart from "@/components/performance-chart";
 import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
 import StockSearchBar from "@/components/stock-search-bar";
-import { getCompanyProfile } from "@/lib/market/finnhub";
+import { getCandles, getCompanyProfile, type CandlePoint } from "@/lib/market/finnhub";
+import { getDailyMarketSnapshot } from "@/lib/market/daily-snapshot";
+import {
+  getMarketClosureNotice,
+  getMarketSessionStatus,
+} from "@/lib/market/market-session";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
+import Image from "next/image";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -79,11 +85,6 @@ type UserAchievement = {
   achieved_at: string | null;
 };
 
-type WatchlistItem = {
-  id: number;
-  symbol: string | null;
-};
-
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("en-US", {
     currency: "USD",
@@ -123,6 +124,7 @@ function toDashboardMoney(value: number) {
 }
 
 type HistoryRange = "1d" | "5d" | "1w" | "1m" | "3m" | "1y" | "all" | "custom";
+type MarketHistoryRange = "1d" | "5d" | "1w" | "1m" | "3m" | "1y";
 
 const historyRanges: { label: string; value: HistoryRange }[] = [
   { label: "1D", value: "1d" },
@@ -255,6 +257,190 @@ function buildChartPoints({
   return chartPoints;
 }
 
+function isMarketHistoryRange(range: HistoryRange): range is MarketHistoryRange {
+  return !["all", "custom"].includes(range);
+}
+
+function getMarketHistoryDays(range: MarketHistoryRange) {
+  if (range === "1d") return 1;
+  if (range === "5d") return 5;
+  if (range === "1w") return 7;
+  if (range === "1m") return 30;
+  if (range === "3m") return 90;
+  return 365;
+}
+
+function getMarketHistoryHours(range: MarketHistoryRange) {
+  return getMarketHistoryDays(range) * 24;
+}
+
+function getTradeSymbol(trade: Trade) {
+  return trade.symbol?.trim().toUpperCase().replace(/[^A-Z0-9.-]/g, "") ?? "";
+}
+
+function getHoldingSymbol(holding: Holding) {
+  return holding.symbol?.trim().toUpperCase().replace(/[^A-Z0-9.-]/g, "") ?? "";
+}
+
+function getQuantityAtTimestamp({
+  currentQuantity,
+  symbol,
+  timestamp,
+  trades,
+}: {
+  currentQuantity: number;
+  symbol: string;
+  timestamp: number;
+  trades: Trade[];
+}) {
+  return Math.max(
+    0,
+    trades.reduce((quantity, trade) => {
+      const tradeTime = trade.created_at ? new Date(trade.created_at).getTime() : 0;
+
+      if (
+        getTradeSymbol(trade) !== symbol ||
+        !tradeTime ||
+        tradeTime <= timestamp
+      ) {
+        return quantity;
+      }
+
+      const tradedQuantity = Number(trade.quantity ?? 0);
+
+      return trade.side === "buy"
+        ? quantity - tradedQuantity
+        : trade.side === "sell"
+          ? quantity + tradedQuantity
+          : quantity;
+    }, currentQuantity)
+  );
+}
+
+function findPriceAtTimestamp(
+  candles: CandlePoint[],
+  timestamp: number
+) {
+  for (let index = candles.length - 1; index >= 0; index -= 1) {
+    if (candles[index].time * 1000 <= timestamp) {
+      return candles[index].close;
+    }
+  }
+
+  return null;
+}
+
+async function buildMarketChartPoints({
+  currentPortfolioBalance,
+  holdings,
+  marketIsOpen,
+  nowTimestamp,
+  range,
+  trades,
+}: {
+  currentPortfolioBalance: number;
+  holdings: Holding[];
+  marketIsOpen: boolean;
+  nowTimestamp: number;
+  range: MarketHistoryRange;
+  trades: Trade[];
+}) {
+  const cutoffTimestamp = nowTimestamp - getMarketHistoryHours(range) * 60 * 60 * 1000;
+  const holdingsBySymbol = new Map(
+    holdings.flatMap((holding) => {
+      const symbol = getHoldingSymbol(holding);
+
+      return symbol ? [[symbol, holding] as const] : [];
+    })
+  );
+  const symbols = Array.from(
+    new Set([
+      ...holdingsBySymbol.keys(),
+      ...trades.map(getTradeSymbol).filter(Boolean),
+    ])
+  );
+
+  if (!symbols.length) {
+    return [
+      { timestamp: cutoffTimestamp, total_value: currentPortfolioBalance },
+      { timestamp: nowTimestamp, total_value: currentPortfolioBalance },
+    ];
+  }
+
+  const candleResults = await Promise.allSettled(
+    symbols.map(
+      async (symbol) =>
+        [
+          symbol,
+          await getCandles(symbol, getMarketHistoryDays(range), {
+            trailingHours: getMarketHistoryHours(range),
+          }),
+        ] as const
+    )
+  );
+  const candlesBySymbol = new Map(
+    candleResults.flatMap((result) =>
+      result.status === "fulfilled" && result.value[1].length
+        ? [result.value]
+        : []
+    )
+  );
+  const timestamps = Array.from(
+    new Set(
+      Array.from(candlesBySymbol.values()).flatMap((candles) =>
+        candles
+          .filter((candle) => candle.time * 1000 >= cutoffTimestamp)
+          .map((candle) => candle.time * 1000)
+      )
+    )
+  ).sort((left, right) => left - right);
+
+  const chartPoints = timestamps.flatMap((timestamp) => {
+    let totalValue = 0;
+
+    for (const symbol of symbols) {
+      const holding = holdingsBySymbol.get(symbol);
+      const quantity = getQuantityAtTimestamp({
+        currentQuantity: Number(holding?.quantity ?? 0),
+        symbol,
+        timestamp,
+        trades,
+      });
+
+      if (!quantity) {
+        continue;
+      }
+
+      const price = findPriceAtTimestamp(candlesBySymbol.get(symbol) ?? [], timestamp);
+
+      if (price === null) {
+        return [];
+      }
+
+      totalValue += quantity * price;
+    }
+
+    return [{ timestamp, total_value: toDashboardMoney(totalValue) }];
+  });
+  if (!chartPoints.length) {
+    return marketIsOpen
+      ? [{ timestamp: nowTimestamp, total_value: currentPortfolioBalance }]
+      : [
+          { timestamp: cutoffTimestamp, total_value: currentPortfolioBalance },
+          { timestamp: nowTimestamp, total_value: currentPortfolioBalance },
+        ];
+  }
+
+  chartPoints.push({
+    timestamp: nowTimestamp,
+    total_value: marketIsOpen
+      ? currentPortfolioBalance
+      : chartPoints.at(-1)?.total_value ?? currentPortfolioBalance,
+  });
+
+  return chartPoints;
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -307,6 +493,24 @@ export default async function DashboardPage({
     ? (resolvedSearchParams?.range as HistoryRange)
     : "1d";
   const historyStartDate = getHistoryStartDate(selectedRange);
+  const nowTimestamp = new Date().getTime();
+  const marketSession = getMarketSessionStatus(nowTimestamp);
+  const marketTimeDomain = isMarketHistoryRange(selectedRange)
+    ? {
+        end: nowTimestamp,
+        start:
+          nowTimestamp -
+          getMarketHistoryHours(selectedRange) * 60 * 60 * 1000,
+      }
+    : undefined;
+  const marketClosureNotice = marketTimeDomain
+    ? getMarketClosureNotice(marketTimeDomain.start, marketTimeDomain.end)
+    : null;
+  const marketHistoryCutoff = isMarketHistoryRange(selectedRange)
+    ? new Date(
+        nowTimestamp - getMarketHistoryHours(selectedRange) * 60 * 60 * 1000
+      ).toISOString()
+    : null;
 
   const [
     profileResult,
@@ -315,7 +519,6 @@ export default async function DashboardPage({
     holdingsListResult,
     tradesResult,
     chartTradesResult,
-    watchlistItemsResult,
     achievementsResult,
     userAchievementsResult,
   ] = await Promise.all([
@@ -356,7 +559,14 @@ export default async function DashboardPage({
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(5),
-    historyStartDate
+    marketHistoryCutoff
+      ? supabase
+          .from("trades")
+          .select("id,symbol,side,quantity,price,total_amount,created_at")
+          .eq("user_id", user.id)
+          .gte("created_at", marketHistoryCutoff)
+          .order("created_at", { ascending: true })
+      : historyStartDate
       ? supabase
           .from("trades")
           .select("id,symbol,side,quantity,price,total_amount,created_at")
@@ -368,12 +578,6 @@ export default async function DashboardPage({
           .select("id,symbol,side,quantity,price,total_amount,created_at")
           .eq("user_id", user.id)
           .order("created_at", { ascending: true }),
-    supabase
-      .from("watchlist_items")
-      .select("id,symbol")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(6),
     supabase
       .from("achievements")
       .select("id,name,description,icon,display_order")
@@ -396,7 +600,6 @@ export default async function DashboardPage({
     []) as AchievementDefinition[];
   const userAchievements = (userAchievementsResult.data ??
     []) as UserAchievement[];
-  const watchlistItems = (watchlistItemsResult.data ?? []) as WatchlistItem[];
   const hasSetupErrors = [
     profileResult.error,
     portfolioResult.error,
@@ -404,7 +607,6 @@ export default async function DashboardPage({
     holdingsListResult.error,
     tradesResult.error,
     chartTradesResult.error,
-    watchlistItemsResult.error,
     achievementsResult.error,
     userAchievementsResult.error,
   ].some(Boolean);
@@ -421,6 +623,10 @@ export default async function DashboardPage({
     portfolio = refreshedSnapshot.portfolio;
   }
 
+  const dailyMarketSnapshot = await getDailyMarketSnapshot().catch(() => null);
+  const dashboardMovers = [...(dailyMarketSnapshot?.stocks ?? [])]
+    .sort((left, right) => right.changePercent - left.changePercent)
+    .slice(0, 3);
   const holdingProfileResults = await Promise.allSettled(
     holdings
       .map((holding) => holding.symbol?.toUpperCase())
@@ -455,12 +661,21 @@ export default async function DashboardPage({
     (left, right) => getHoldingValue(right) - getHoldingValue(left)
   );
   const biggestHolding = sortedHoldings[0];
-  const chartPoints = buildChartPoints({
-    currentPortfolioBalance: portfolioBalance,
-    historyStartDate,
-    portfolioHistory,
-    trades: chartTrades,
-  });
+  const chartPoints = isMarketHistoryRange(selectedRange)
+    ? await buildMarketChartPoints({
+        currentPortfolioBalance: portfolioBalance,
+        holdings,
+        marketIsOpen: marketSession.isOpen,
+        nowTimestamp,
+        range: selectedRange,
+        trades: chartTrades,
+      })
+    : buildChartPoints({
+        currentPortfolioBalance: portfolioBalance,
+        historyStartDate,
+        portfolioHistory,
+        trades: chartTrades,
+      });
   const firstName = profile?.["First Name"]?.trim();
   const shouldShowOnboarding = profile?.has_completed_onboarding === false;
   const greeting = getGreeting();
@@ -471,7 +686,6 @@ export default async function DashboardPage({
     holdingsListResult.error?.message,
     tradesResult.error?.message,
     chartTradesResult.error?.message,
-    watchlistItemsResult.error?.message,
     achievementsResult.error?.message,
     userAchievementsResult.error?.message,
   ].filter(Boolean);
@@ -507,7 +721,64 @@ export default async function DashboardPage({
           <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(320px,3fr)]">
             <section>
               <section className="py-8">
-                <h2 className="text-2xl font-bold">Securities Balance</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-2xl font-bold">My Performance</h2>
+                    <DashboardPerformanceRefresh />
+                  </div>
+                  <div className="flex rounded-full bg-black/20 p-1">
+                    {historyRanges.map((range) => (
+                      <Link
+                        className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                          selectedRange === range.value
+                            ? "bg-[#579EBF] text-black"
+                            : "text-zinc-400 hover:text-white"
+                        }`}
+                        href={`/dashboard?range=${range.value}`}
+                        key={range.value}
+                        prefetch={false}
+                        scroll={false}
+                      >
+                        {range.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                <PerformanceChart
+                  ariaLabel="Portfolio balance chart"
+                  className="mt-4 h-[315px] overflow-hidden border-y border-white/10 bg-black/10"
+                  fillColor="#22c55e"
+                  gradientId="dashboardPerformanceFill"
+                  lineColor="#22c55e"
+                  points={chartPoints.map((point) => ({
+                    timestamp: point.timestamp,
+                    value: point.total_value,
+                  }))}
+                  preserveAspectRatio="none"
+                  range={selectedRange}
+                  timeDomain={marketTimeDomain}
+                />
+                {marketClosureNotice ? (
+                  <p className="mt-3 text-xs font-medium text-zinc-400">
+                    {marketClosureNotice}
+                  </p>
+                ) : null}
+              </section>
+
+              <section className="py-8">
+                <h2 className="flex items-center gap-3 text-2xl font-bold">
+                  <Image
+                    alt=""
+                    aria-hidden="true"
+                    className="h-5 w-5 [image-rendering:pixelated]"
+                    height={20}
+                    src="/icons/stockzeo-pixel/context-balance.png"
+                    unoptimized
+                    width={20}
+                  />
+                  Securities Balance
+                </h2>
                 <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <p className="mt-2 text-5xl font-semibold tracking-tight text-[#1D8B6B] sm:text-6xl">
@@ -515,12 +786,25 @@ export default async function DashboardPage({
                     </p>
                   </div>
                   <div
-                    className={`rounded-full px-4 py-2 text-sm font-bold ${
+                    className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold ${
                       dailyChangeAmount >= 0
                         ? "bg-emerald-400/10 text-emerald-300"
                         : "bg-red-400/10 text-red-300"
                     }`}
                   >
+                    <Image
+                      alt=""
+                      aria-hidden="true"
+                      className="h-4 w-4 [image-rendering:pixelated]"
+                      height={16}
+                      src={
+                        dailyChangeAmount >= 0
+                          ? "/icons/stockzeo-pixel/context-gain.png"
+                          : "/icons/stockzeo-pixel/context-loss.png"
+                      }
+                      unoptimized
+                      width={16}
+                    />
                     {dailyChangeAmount >= 0 ? "+" : ""}
                     {formatCurrency(dailyChangeAmount)}{" "}
                     {formatPercent(dailyChangePercent)}
@@ -548,44 +832,6 @@ export default async function DashboardPage({
               </section>
 
               <section className="py-8">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-2xl font-bold">My Performance</h2>
-                    <DashboardPerformanceRefresh />
-                  </div>
-                  <div className="flex rounded-full bg-black/20 p-1">
-                    {historyRanges.map((range) => (
-                      <a
-                        className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
-                          selectedRange === range.value
-                            ? "bg-[#579EBF] text-black"
-                            : "text-zinc-400 hover:text-white"
-                        }`}
-                        href={`/dashboard?range=${range.value}`}
-                        key={range.value}
-                      >
-                        {range.label}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-
-                <PerformanceChart
-                  ariaLabel="Portfolio balance chart"
-                  className="mt-4 h-[315px] overflow-hidden border-y border-white/10 bg-black/10"
-                  fillColor="#22c55e"
-                  gradientId="dashboardPerformanceFill"
-                  lineColor="#22c55e"
-                  points={chartPoints.map((point) => ({
-                    timestamp: point.timestamp,
-                    value: point.total_value,
-                  }))}
-                  preserveAspectRatio="none"
-                  range={selectedRange}
-                />
-              </section>
-
-              <section className="py-8">
                 <h2 className="text-2xl font-bold">Quick Actions</h2>
                 <div className="mt-5 grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
                   <AddCashButton />
@@ -593,25 +839,43 @@ export default async function DashboardPage({
                     className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
                     href="/trade"
                   >
-                    <span className="text-2xl font-black text-sky-300">
-                      &lt;&gt;
-                    </span>
+                    <Image
+                      alt=""
+                      aria-hidden="true"
+                      className="h-8 w-8 [image-rendering:pixelated]"
+                      height={32}
+                      src="/icons/stockzeo-pixel/action-trade.png"
+                      unoptimized
+                      width={32}
+                    />
                     <span className="block text-xl font-black leading-none text-white">
                       Trade
                     </span>
                   </Link>
                   {[
-                    { color: "text-emerald-300", icon: "$", label: "Withdraw" },
-                    { color: "text-red-300", icon: "H", label: "History" },
+                    {
+                      icon: "/icons/stockzeo-pixel/action-withdraw.png",
+                      label: "Withdraw",
+                    },
+                    {
+                      icon: "/icons/stockzeo-pixel/action-history.png",
+                      label: "History",
+                    },
                   ].map((action) => (
                     <button
                       className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
                       key={action.label}
                       type="button"
                     >
-                      <span className={`text-2xl font-black ${action.color}`}>
-                        {action.icon}
-                      </span>
+                      <Image
+                        alt=""
+                        aria-hidden="true"
+                        className="h-8 w-8 [image-rendering:pixelated]"
+                        height={32}
+                        src={action.icon}
+                        unoptimized
+                        width={32}
+                      />
                       <span className="block text-xl font-black leading-none text-white">
                         {action.label}
                       </span>
@@ -703,7 +967,18 @@ export default async function DashboardPage({
 
                 <div>
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-xl font-bold">Recent activity</h2>
+                    <h2 className="flex items-center gap-3 text-xl font-bold">
+                      <Image
+                        alt=""
+                        aria-hidden="true"
+                        className="h-5 w-5 [image-rendering:pixelated]"
+                        height={20}
+                        src="/icons/stockzeo-pixel/action-history.png"
+                        unoptimized
+                        width={20}
+                      />
+                      Recent activity
+                    </h2>
                     <p className="text-xs font-semibold text-[#579EBF]">
                       Latest trades
                     </p>
@@ -786,28 +1061,7 @@ export default async function DashboardPage({
                 )}
               </section>
 
-              <DashboardMoversCard />
-
-              <section>
-                <h2 className="text-lg font-semibold">Watchlist</h2>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {watchlistItems.length ? (
-                    watchlistItems.map((item) => (
-                      <Link
-                        className="rounded-full px-3 py-2 text-sm font-black transition hover:bg-white/[0.1]"
-                        href={item.symbol ? `/trade/${item.symbol}` : "/trade"}
-                        key={item.id}
-                      >
-                        {item.symbol || "Unknown"}
-                      </Link>
-                    ))
-                  ) : (
-                    <p className="text-sm font-semibold text-zinc-500">
-                      Saved symbols will appear here.
-                    </p>
-                  )}
-                </div>
-              </section>
+              <DashboardMoversCard movers={dashboardMovers} />
 
               <section>
                 <h2 className="text-lg font-semibold">Achievements</h2>

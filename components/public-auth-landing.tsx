@@ -20,7 +20,7 @@ const howItWorksSteps = [
   {
     step: "1",
     title: "Create portfolio",
-    body: "Start with virtual cash and a clean dashboard for your first watchlist.",
+    body: "Start with virtual cash and a clean dashboard for your first trades.",
   },
   {
     step: "2",

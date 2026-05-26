@@ -56,7 +56,7 @@ export default function AboutPage() {
               Stockzeo is a paper-trading workspace for students, new investors,
               and curious builders who want market reps without risking real
               money. The MVP focuses on authentication, virtual portfolios,
-              stock discovery, order validation, watchlists, challenges, and
+              stock discovery, order validation, challenges, and
               clear account history.
             </p>
           </div>
@@ -85,7 +85,7 @@ export default function AboutPage() {
               <p className="mt-4 max-w-3xl text-lg font-semibold leading-8 text-[#59625a]">
                 Users can sign up, receive a starter cash balance, search stocks,
                 place market-only paper trades, inspect holdings, follow
-                watchlists, join challenge bankrolls, and unlock achievements as
+                market moves, join challenge bankrolls, and unlock achievements as
                 they build trading habits.
               </p>
             </div>

@@ -15,5 +15,4 @@ You can update your email, update your password, or send a password reset email.
 
 ## Activity
 
-Settings shows high-level account activity, such as holdings, trades, watchlist count, account creation date, and last sign-in time.
-
+Settings shows high-level account activity, such as holdings, trades, account creation date, and last sign-in time.

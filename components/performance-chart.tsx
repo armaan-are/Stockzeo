@@ -27,6 +27,11 @@ type ChartPoint = PerformanceChartPoint & {
   y: number;
 };
 
+type ChartTimeDomain = {
+  end: number;
+  start: number;
+};
+
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("en-US", {
     currency: "USD",
@@ -60,7 +65,14 @@ function formatTickLabel(
     });
   }
 
-  if (range === "5d" || range === "1w" || spanDays <= 14) {
+  if (range === "5d") {
+    return date.toLocaleString("en-US", {
+      hour: "numeric",
+      weekday: "short",
+    });
+  }
+
+  if (range === "1w" || spanDays <= 14) {
     return date.toLocaleDateString("en-US", {
       weekday: "short",
     });
@@ -103,7 +115,11 @@ function getTickIndexes(pointCount: number, range: PerformanceChartRange) {
   ).filter((index, position, indexes) => indexes.indexOf(index) === position);
 }
 
-function getChartModel(points: PerformanceChartPoint[], range: PerformanceChartRange) {
+function getChartModel(
+  points: PerformanceChartPoint[],
+  range: PerformanceChartRange,
+  timeDomain?: ChartTimeDomain
+) {
   if (!points.length) {
     return {
       coordinates: [] as ChartPoint[],
@@ -121,8 +137,10 @@ function getChartModel(points: PerformanceChartPoint[], range: PerformanceChartR
   const top = 18;
   const bottom = 42;
   const sortedPoints = [...points].sort((left, right) => left.timestamp - right.timestamp);
-  const firstTimestamp = sortedPoints[0]?.timestamp ?? Date.now();
-  const lastTimestamp = sortedPoints.at(-1)?.timestamp ?? firstTimestamp;
+  const firstTimestamp = timeDomain?.start ?? sortedPoints[0]?.timestamp ?? Date.now();
+  const lastTimestamp =
+    timeDomain?.end ?? sortedPoints.at(-1)?.timestamp ?? firstTimestamp;
+  const timestampSpread = Math.max(lastTimestamp - firstTimestamp, 1);
   const spanDays = Math.max(
     1,
     (lastTimestamp - firstTimestamp) / (24 * 60 * 60 * 1000)
@@ -137,11 +155,13 @@ function getChartModel(points: PerformanceChartPoint[], range: PerformanceChartR
   const spread = Math.max(max - min, 1);
   const usableWidth = width - left - right;
   const usableHeight = height - top - bottom;
-  const coordinates = sortedPoints.map((point, index) => {
+  const coordinates = sortedPoints.map((point) => {
     const x =
-      sortedPoints.length === 1
-        ? left + usableWidth / 2
-        : left + (index / (sortedPoints.length - 1)) * usableWidth;
+      left +
+      (Math.min(Math.max(point.timestamp, firstTimestamp), lastTimestamp) -
+        firstTimestamp) /
+        timestampSpread *
+        usableWidth;
     const y = top + (1 - (point.value - min) / spread) * usableHeight;
 
     return { ...point, x, y };
@@ -157,14 +177,21 @@ function getChartModel(points: PerformanceChartPoint[], range: PerformanceChartR
     ? `${linePath} L ${coordinates[coordinates.length - 1].x.toFixed(2)} ${baseY} L ${coordinates[0].x.toFixed(2)} ${baseY} Z`
     : "";
   const yValues = [max, min + spread * 0.66, min + spread * 0.33, min];
+  const xTickTimestamps = timeDomain
+    ? Array.from({ length: 5 }, (_, index) =>
+        Math.round(firstTimestamp + (timestampSpread * index) / 4)
+      )
+    : getTickIndexes(sortedPoints.length, range).map(
+        (index) => sortedPoints[index].timestamp
+      );
 
   return {
     coordinates,
     fillPath,
     linePath,
-    xTicks: getTickIndexes(sortedPoints.length, range).map((index) => ({
-      label: formatTickLabel(sortedPoints[index].timestamp, range, spanDays),
-      x: coordinates[index].x,
+    xTicks: xTickTimestamps.map((timestamp) => ({
+      label: formatTickLabel(timestamp, range, spanDays),
+      x: left + ((timestamp - firstTimestamp) / timestampSpread) * usableWidth,
     })),
     yTicks: yValues.map((value) => ({
       label: formatCurrency(value),
@@ -194,6 +221,7 @@ export default function PerformanceChart({
   points,
   preserveAspectRatio = "xMidYMid meet",
   range,
+  timeDomain,
 }: {
   ariaLabel: string;
   className?: string;
@@ -203,9 +231,13 @@ export default function PerformanceChart({
   points: PerformanceChartPoint[];
   preserveAspectRatio?: string;
   range: PerformanceChartRange;
+  timeDomain?: ChartTimeDomain;
 }) {
   const [hoveredPoint, setHoveredPoint] = useState<ChartPoint | null>(null);
-  const chart = useMemo(() => getChartModel(points, range), [points, range]);
+  const chart = useMemo(
+    () => getChartModel(points, range, timeDomain),
+    [points, range, timeDomain]
+  );
 
   function handlePointerMove(event: React.PointerEvent<SVGSVGElement>) {
     if (!chart.coordinates.length) {

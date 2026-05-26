@@ -13,9 +13,9 @@ export default function PrivacyPage() {
         </h1>
         <div className="mt-8 space-y-5 text-sm font-semibold leading-7 text-zinc-300">
           <p>
-            StockZeo stores account, trade, and watchlist data so the product can
-            render your paper-trading experience. Authentication is handled
-            through Supabase.
+            StockZeo stores account and trade data so the product can render
+            your paper-trading experience. Authentication is handled through
+            Supabase.
           </p>
           <p>
             Market data is fetched from third-party providers and may be cached

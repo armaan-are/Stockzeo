@@ -48,7 +48,6 @@ export default async function AdminPage() {
     portfoliosResult,
     tradesResult,
     holdingsResult,
-    watchlistsResult,
     challengesResult,
     achievementsResult,
     challengeTradesResult,
@@ -59,7 +58,6 @@ export default async function AdminPage() {
     supabase.from("portfolios").select("id,user_id,cash_balance,total_value,realized_gain_loss,unrealized_gain_loss,updated_at").order("updated_at", { ascending: false }).limit(12),
     supabase.from("trades").select("id,user_id,symbol,side,quantity,price,total_amount,created_at").order("created_at", { ascending: false }).limit(12),
     supabase.from("holdings").select("id,user_id,symbol,quantity,current_price,average_cost,updated_at").order("updated_at", { ascending: false }).limit(12),
-    supabase.from("watchlist_items").select("id,user_id,symbol,created_at").order("created_at", { ascending: false }).limit(12),
     supabase.from("challenge_definitions").select("id,slug,title,starting_cash,is_active,created_at").order("created_at", { ascending: false }).limit(12),
     supabase.from("achievements").select("id,slug,name,display_order,created_at").order("display_order", { ascending: true }),
     supabase.from("challenge_trades").select("id,user_id,symbol,side,total_amount,created_at").order("created_at", { ascending: false }).limit(12),
@@ -75,7 +73,6 @@ export default async function AdminPage() {
     portfolios: portfoliosResult.data?.length ?? 0,
     trades: tradesResult.data?.length ?? 0,
     users: usersResult.data?.length ?? 0,
-    watchlists: watchlistsResult.data?.length ?? 0,
   };
 
   return (
@@ -111,7 +108,6 @@ export default async function AdminPage() {
             <AdminTable title="Portfolio ledger" rows={portfoliosResult.data ?? []} />
             <AdminTable title="Recent trades" rows={tradesResult.data ?? []} />
             <AdminTable title="Holdings monitor" rows={holdingsResult.data ?? []} />
-            <AdminTable title="Watchlists" rows={watchlistsResult.data ?? []} />
             <AdminTable title="Challenge definitions" rows={challengesResult.data ?? []} />
             <AdminTable title="Achievements CRUD source" rows={achievementsResult.data ?? []} />
             <AdminTable title="Challenge trades" rows={challengeTradesResult.data ?? []} />

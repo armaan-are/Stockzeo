@@ -1,7 +1,7 @@
 {
   "id": "index",
   "title": "Stockzeo Support Home",
-  "description": "Welcome to the Stockzeo support center. These docs cover account setup, paper trading, portfolio tracking, watchlists, challenges, achievements, security, troubleshooting, admin operations, and deployment.",
+  "description": "Welcome to the Stockzeo support center. These docs cover account setup, paper trading, portfolio tracking, challenges, achievements, security, troubleshooting, admin operations, and deployment.",
   "source": "@site/docs/index.md",
   "sourceDirName": ".",
   "slug": "/",

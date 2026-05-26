@@ -81,11 +81,6 @@
               "sidebar": "docs"
             },
             {
-              "id": "trading/watchlists",
-              "path": "/trading/watchlists",
-              "sidebar": "docs"
-            },
-            {
               "id": "trust/contact-support",
               "path": "/trust/contact-support",
               "sidebar": "docs"

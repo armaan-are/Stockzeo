@@ -21,22 +21,19 @@ export default async function SettingsPage() {
     redirect("/login");
   }
 
-  const [profileResult, holdingsResult, tradesResult, watchlistResult] =
-    await Promise.all([
-      supabase
-        .from("users")
-        .select('"First Name","Last Name",email,age')
-        .eq("auth_user_id", user.id)
-        .maybeSingle(),
-      supabase.from("holdings").select("id").eq("user_id", user.id),
-      supabase.from("trades").select("id").eq("user_id", user.id),
-      supabase.from("watchlist_items").select("id").eq("user_id", user.id),
-    ]);
+  const [profileResult, holdingsResult, tradesResult] = await Promise.all([
+    supabase
+      .from("users")
+      .select('"First Name","Last Name",email,age')
+      .eq("auth_user_id", user.id)
+      .maybeSingle(),
+    supabase.from("holdings").select("id").eq("user_id", user.id),
+    supabase.from("trades").select("id").eq("user_id", user.id),
+  ]);
   const setupErrors = [
     profileResult.error?.message,
     holdingsResult.error?.message,
     tradesResult.error?.message,
-    watchlistResult.error?.message,
   ].filter(Boolean);
 
   return (
@@ -83,7 +80,6 @@ export default async function SettingsPage() {
               profile={profileResult.data}
               tradesCount={tradesResult.data?.length ?? 0}
               userEmail={user.email ?? profileResult.data?.email ?? ""}
-              watchlistCount={watchlistResult.data?.length ?? 0}
             />
           )}
         </AppContent>

@@ -1,11 +1,6 @@
 import logo from "@/images/logo.png";
-import challengesIcon from "@/images/icons/challenges_icon.png";
-import dashboardIcon from "@/images/icons/dashboard_icon.png";
-import portfolioIcon from "@/images/icons/portfolio_icon.png";
-import settingsIcon from "@/images/icons/settings_icon.png";
-import tradeIcon from "@/images/icons/trade_icon.png";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
-import Image, { type StaticImageData } from "next/image";
+import Image from "next/image";
 import Link from "next/link";
 
 type SidebarSection =
@@ -20,7 +15,7 @@ type SidebarSection =
 
 type SidebarItem = {
   href: string;
-  icon: StaticImageData;
+  activeIcon: string;
   inactiveIcon: string;
   label: string;
   section: SidebarSection;
@@ -29,50 +24,50 @@ type SidebarItem = {
 const sidebarItems: SidebarItem[] = [
   {
     href: "/dashboard",
-    icon: dashboardIcon,
-    inactiveIcon: "/icons/dashboard_icon_white.svg",
+    activeIcon: "/icons/stockzeo-pixel/sidebar-home-selected.png",
+    inactiveIcon: "/icons/stockzeo-pixel/sidebar-home.png",
     label: "Home",
     section: "dashboard",
   },
   {
     href: "/trade",
-    icon: tradeIcon,
-    inactiveIcon: "/icons/trade_icon_white.svg",
+    activeIcon: "/icons/stockzeo-pixel/sidebar-trade-selected.png",
+    inactiveIcon: "/icons/stockzeo-pixel/sidebar-trade.png",
     label: "Trade",
     section: "trade",
   },
   {
     href: "/challenges",
-    icon: challengesIcon,
-    inactiveIcon: "/icons/challenges_icon_white.svg",
+    activeIcon: "/icons/stockzeo-pixel/sidebar-challenges-selected.png",
+    inactiveIcon: "/icons/stockzeo-pixel/sidebar-challenges.png",
     label: "Challenges",
     section: "challenges",
   },
   {
     href: "/friends",
-    icon: challengesIcon,
-    inactiveIcon: "/icons/friends_icon_white.svg",
+    activeIcon: "/icons/stockzeo-pixel/sidebar-friends-selected.png",
+    inactiveIcon: "/icons/stockzeo-pixel/sidebar-friends.png",
     label: "Friends",
     section: "friends",
   },
   {
     href: "/account",
-    icon: portfolioIcon,
-    inactiveIcon: "/icons/portfolio_icon_white.svg",
+    activeIcon: "/icons/stockzeo-pixel/sidebar-account-selected.png",
+    inactiveIcon: "/icons/stockzeo-pixel/sidebar-account.png",
     label: "Account",
     section: "portfolio",
   },
   {
     href: "/settings",
-    icon: settingsIcon,
-    inactiveIcon: "/icons/settings_icon_white.svg",
+    activeIcon: "/icons/stockzeo-pixel/sidebar-settings-selected.png",
+    inactiveIcon: "/icons/stockzeo-pixel/sidebar-settings.png",
     label: "Settings",
     section: "settings",
   },
   {
     href: "/admin",
-    icon: settingsIcon,
-    inactiveIcon: "/icons/admin_icon_white.svg",
+    activeIcon: "/icons/stockzeo-pixel/sidebar-admin-selected.png",
+    inactiveIcon: "/icons/stockzeo-pixel/sidebar-admin.png",
     label: "Admin",
     section: "admin",
   },
@@ -136,15 +131,17 @@ export default async function AppSidebar({
                 }`}
                 href={getHref(item.href, item.section)}
                 key={item.section}
+                prefetch={false}
               >
                 <Image
                   alt=""
                   aria-hidden="true"
-                  className={`h-5 w-5 object-contain ${
+                  className={`h-5 w-5 object-contain [image-rendering:pixelated] ${
                     isActive ? "opacity-100" : "opacity-80"
                   }`}
                   height={20}
-                  src={isActive ? item.icon : item.inactiveIcon}
+                  src={isActive ? item.activeIcon : item.inactiveIcon}
+                  unoptimized
                   width={20}
                 />
                 <span>{item.label}</span>
@@ -173,13 +170,15 @@ export default async function AppSidebar({
                   }`}
                   href={getHref(item.href, item.section)}
                   key={`mobile-${item.section}`}
+                  prefetch={false}
                 >
                   <Image
                     alt=""
                     aria-hidden="true"
-                    className="h-5 w-5 object-contain"
+                    className="h-5 w-5 object-contain [image-rendering:pixelated]"
                     height={20}
-                    src={isActive ? item.icon : item.inactiveIcon}
+                    src={isActive ? item.activeIcon : item.inactiveIcon}
+                    unoptimized
                     width={20}
                   />
                   <span>{item.label}</span>

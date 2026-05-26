@@ -28,7 +28,6 @@ type SettingsDashboardProps = {
   profile: SettingsProfile | null;
   tradesCount: number;
   userEmail: string;
-  watchlistCount: number;
 };
 
 const initialState: SettingsActionState = {};
@@ -52,7 +51,6 @@ export default function SettingsDashboard({
   profile,
   tradesCount,
   userEmail,
-  watchlistCount,
 }: SettingsDashboardProps) {
   const [profileState, profileAction, profilePending] = useActionState(
     updateProfile,
@@ -226,7 +224,7 @@ export default function SettingsDashboard({
               <h2 className="text-2xl font-bold">Product tour</h2>
               <p className="mt-2 max-w-xl text-sm font-semibold leading-6 text-zinc-500">
                 Relaunch the StockZeo walkthrough whenever you want a quick
-                refresher on dashboards, watchlists, charts, and paper trades.
+                refresher on dashboards, charts, and paper trades.
               </p>
             </div>
             <OnboardingModal
@@ -248,10 +246,9 @@ export default function SettingsDashboard({
         </SettingsCard>
 
         <SettingsCard title="Activity">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <MiniMetric label="Holdings" value={holdingsCount} />
             <MiniMetric label="Trades" value={tradesCount} />
-            <MiniMetric label="Watchlist" value={watchlistCount} />
           </div>
         </SettingsCard>
       </aside>

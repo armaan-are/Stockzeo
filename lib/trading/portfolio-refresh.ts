@@ -9,6 +9,7 @@ import {
 } from "./account";
 
 const REFRESH_SOURCE = "dashboard-open";
+const DASHBOARD_QUOTE_TTL_MS = 5 * 60 * 1000;
 
 type RefreshedHolding = AccountHolding & {
   quoteStatus: "fresh" | "stale";
@@ -95,7 +96,10 @@ export async function refreshPortfolioMarketSnapshot({
         throw new Error("Holding is missing a symbol.");
       }
 
-      return [holding.id, await getStockQuote(symbol)] as const;
+      return [
+        holding.id,
+        await getStockQuote(symbol, { refreshMs: DASHBOARD_QUOTE_TTL_MS }),
+      ] as const;
     })
   );
   const quotesByHoldingId = new Map(

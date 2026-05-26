@@ -1,7 +1,6 @@
 "use client";
 
 import PerformanceChart from "@/components/performance-chart";
-import { starterWatchlistSymbols } from "@/lib/onboarding/constants";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   useEffect,
@@ -59,16 +58,6 @@ const steps: Step[] = [
     title: "Your dashboard is the cockpit.",
   },
   {
-    eyebrow: "Watchlist",
-    focus: starterWatchlistSymbols.join("  "),
-    id: "watchlist",
-    layout: "split",
-    Scene: WatchlistScene,
-    summary:
-      "We seed familiar symbols so your first session has names worth opening, comparing, and following.",
-    title: "Start with a watchlist that feels alive.",
-  },
-  {
     eyebrow: "Trading",
     focus: "Market orders, virtual cash, server checks",
     id: "trading",
@@ -120,12 +109,12 @@ const steps: Step[] = [
   },
   {
     eyebrow: "Ready",
-    focus: "Watchlist, profile, virtual cash",
+    focus: "Profile, market search, virtual cash",
     id: "ready",
     layout: "center",
     Scene: ReadyScene,
     summary:
-      "Your account is staged with a starter watchlist, an opening bankroll, and the product map you need.",
+      "Your account is staged with an opening bankroll and the product map you need.",
     title: "Ready to start trading.",
   },
 ];
@@ -614,12 +603,12 @@ function DashboardScene() {
                 </span>
                 <span className="font-black">{symbol}</span>
               </span>
-              <span className="text-sm font-black text-zinc-500">Watch</span>
+              <span className="text-sm font-black text-zinc-500">Explore</span>
             </motion.div>
           ))}
         </PreviewPanel>
         <PreviewPanel title="Recent activity">
-          {["Watchlist seeded", "Profile created", "Cash ready"].map((item, index) => (
+          {["Market ready", "Profile created", "Cash ready"].map((item, index) => (
             <motion.p
               animate={{ opacity: 1, y: 0 }}
               className="border-b border-white/10 py-3 text-sm font-bold text-zinc-300 last:border-0"
@@ -632,38 +621,6 @@ function DashboardScene() {
           ))}
         </PreviewPanel>
       </section>
-    </div>
-  );
-}
-
-function WatchlistScene() {
-  return (
-    <div className="grid h-full min-h-[420px] content-center gap-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {starterWatchlistSymbols.map((symbol, index) => (
-          <motion.div
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            className="group relative overflow-hidden rounded-[22px] border border-white/10 bg-white/[0.055] p-5 transition hover:-translate-y-1 hover:bg-white/[0.08]"
-            initial={{ opacity: 0, y: 22, scale: 0.96 }}
-            key={symbol}
-            transition={{ delay: index * 0.09, ease: "easeOut" }}
-          >
-            <div className="absolute inset-x-0 top-0 h-1 bg-[#579EBF] opacity-0 transition group-hover:opacity-100" />
-            <div className="flex items-start justify-between">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-sm font-black text-black">
-                {symbol.slice(0, 2)}
-              </span>
-              <span className="rounded-full bg-emerald-300/10 px-3 py-1 text-xs font-black text-emerald-200">
-                Added
-              </span>
-            </div>
-            <p className="mt-8 text-3xl font-black">{symbol}</p>
-            <p className="mt-2 text-sm font-bold text-zinc-500">
-              Open the detail page, compare movement, then decide if it belongs in a trade.
-            </p>
-          </motion.div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -947,7 +904,7 @@ function ReadyScene({ fundingAmount }: SceneProps) {
   return (
     <div className="mx-auto grid h-full min-h-[420px] w-full max-w-4xl content-center gap-4">
       {[
-        ["Starter watchlist", starterWatchlistSymbols.join(", ")],
+        ["Market access", "Stock search and paper trades ready"],
         ["Opening simulated cash", formatCurrency(fundingAmount)],
         ["Profile setup", "Dashboard, friends, challenges, and trading unlocked"],
       ].map(([label, value], index) => (

@@ -1,5 +1,4 @@
 export default {
-  "129152ed": [() => import(/* webpackChunkName: "129152ed" */ "@site/docs/trading/watchlists.md"), "@site/docs/trading/watchlists.md", require.resolveWeak("@site/docs/trading/watchlists.md")],
   "17896441": [() => import(/* webpackChunkName: "17896441" */ "@theme/DocItem"), "@theme/DocItem", require.resolveWeak("@theme/DocItem")],
   "1c150d35": [() => import(/* webpackChunkName: "1c150d35" */ "@site/docs/trust/privacy-security.md"), "@site/docs/trust/privacy-security.md", require.resolveWeak("@site/docs/trust/privacy-security.md")],
   "22dd74f7": [() => import(/* webpackChunkName: "22dd74f7" */ "@generated/docusaurus-plugin-content-docs/default/p/index-466.json"), "@generated/docusaurus-plugin-content-docs/default/p/index-466.json", require.resolveWeak("@generated/docusaurus-plugin-content-docs/default/p/index-466.json")],

@@ -1,9 +1,6 @@
-"use client";
-
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
-type TrendingStock = {
+export type DashboardMover = {
   changePercent: number;
   name: string;
   price: number;
@@ -24,35 +21,11 @@ function formatPercent(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
-export default function DashboardMoversCard() {
-  const [movers, setMovers] = useState<TrendingStock[]>([]);
-
-  useEffect(() => {
-    let ignore = false;
-
-    async function loadMovers() {
-      const response = await fetch("/api/market/trending");
-      const data = (await response.json()) as { stocks?: TrendingStock[] };
-      const stocks = data.stocks ?? [];
-
-      if (!ignore) {
-        setMovers(
-          response.ok
-            ? [...stocks]
-                .sort((left, right) => right.changePercent - left.changePercent)
-                .slice(0, 3)
-            : []
-        );
-      }
-    }
-
-    loadMovers();
-
-    return () => {
-      ignore = true;
-    };
-  }, []);
-
+export default function DashboardMoversCard({
+  movers,
+}: {
+  movers: DashboardMover[];
+}) {
   return (
     <section>
       <div className="flex items-center justify-between gap-3">
@@ -91,7 +64,7 @@ export default function DashboardMoversCard() {
           ))
         ) : (
           <p className="text-sm font-semibold text-zinc-500">
-            Movers are loading.
+            Movers are unavailable.
           </p>
         )}
       </div>
