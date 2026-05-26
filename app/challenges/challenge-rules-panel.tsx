@@ -81,7 +81,7 @@ export default function ChallengeRulesPanel() {
 
   return (
     <>
-      <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+      <section>
         <h2 className="text-lg font-bold text-white">Challenge rules</h2>
         <div className="mt-5 space-y-5">
           {challengeRules.map((rule) => (

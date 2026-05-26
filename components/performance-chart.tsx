@@ -9,6 +9,7 @@ export type PerformanceChartPoint = {
 
 export type PerformanceChartRange =
   | "1d"
+  | "5d"
   | "1w"
   | "1m"
   | "3m"
@@ -59,7 +60,7 @@ function formatTickLabel(
     });
   }
 
-  if (range === "1w" || spanDays <= 14) {
+  if (range === "5d" || range === "1w" || spanDays <= 14) {
     return date.toLocaleDateString("en-US", {
       weekday: "short",
     });
@@ -90,7 +91,7 @@ function getTickIndexes(pointCount: number, range: PerformanceChartRange) {
   }
 
   const tickCount =
-    range === "1d" || range === "1w"
+    range === "1d" || range === "5d" || range === "1w"
       ? 5
       : range === "all" || range === "10y" || range === "5y"
         ? 6

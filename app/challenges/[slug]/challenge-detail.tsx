@@ -356,11 +356,11 @@ export default function ChallengeDetail({
         </section>
       </section>
 
-      <aside className="space-y-6">
+      <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
         <Leaderboard title="Global leaderboard" entries={snapshot.globalLeaderboard} />
         <Leaderboard title="Friends leaderboard" entries={snapshot.friendsLeaderboard} />
 
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+        <section>
           <h2 className="text-lg font-bold">Friends</h2>
           <input
             className="mt-4 w-full border-b border-white/20 bg-transparent py-3 text-sm font-bold outline-none transition placeholder:text-zinc-600 focus:border-emerald-300"
@@ -371,7 +371,7 @@ export default function ChallengeDetail({
           <div className="mt-4 space-y-3">
             {friendResults.map((profile) => (
               <button
-                className="flex w-full items-center justify-between gap-3 rounded-xl bg-white/[0.04] p-3 text-left transition hover:bg-white/[0.08]"
+                className="flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition hover:bg-white/[0.08]"
                 key={profile.auth_user_id}
                 onClick={() =>
                   profile.auth_user_id ? requestFriend(profile.auth_user_id) : undefined
@@ -390,7 +390,7 @@ export default function ChallengeDetail({
               </button>
             ))}
             {snapshot.pendingFriendRequests.map((request) => (
-              <div className="rounded-xl bg-white/[0.04] p-3" key={request.id}>
+              <div className="rounded-xl p-3" key={request.id}>
                 <p className="text-sm font-black">Pending friend request</p>
                 <div className="mt-3 flex gap-2">
                   <button
@@ -413,7 +413,7 @@ export default function ChallengeDetail({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+        <section>
           <h2 className="text-lg font-bold">Recent challenge trades</h2>
           <div className="mt-4 space-y-4">
             {snapshot.trades.length ? (
@@ -520,7 +520,7 @@ function Leaderboard({
   title: string;
 }) {
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+    <section>
       <h2 className="text-lg font-bold">{title}</h2>
       <div className="mt-4 space-y-4">
         {entries.length ? (

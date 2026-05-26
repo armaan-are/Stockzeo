@@ -238,7 +238,7 @@ export default function SettingsDashboard({
 
       </section>
 
-      <aside className="space-y-6">
+      <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
         <SettingsCard title="Account">
           <div className="space-y-3 text-sm font-bold">
             <Row label="Created" value={formatDate(accountCreatedAt)} />
@@ -329,7 +329,7 @@ function SettingsCard({
   title: string;
 }) {
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+    <section>
       <h2 className="text-lg font-bold">{title}</h2>
       <div className="mt-5">{children}</div>
     </section>
@@ -401,7 +401,7 @@ function FormMessage({ state }: { state: SettingsActionState }) {
 
 function MiniMetric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-[15px] bg-black/20 p-3 text-center">
+    <div className="rounded-[15px] p-3 text-center">
       <p className="text-2xl font-black text-[#579EBF]">{value}</p>
       <p className="mt-1 text-[10px] font-black uppercase tracking-[0.12em] text-zinc-500">
         {label}

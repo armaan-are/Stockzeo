@@ -360,8 +360,8 @@ export default function AccountDashboard({
         </section>
       </section>
 
-      <aside className="space-y-6">
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+      <aside className="self-start rounded-2xl bg-[#191D2D] p-5">
+        <section>
           <h2 className="text-lg font-bold">Account notes</h2>
           <div className="mt-4 space-y-3 text-sm font-bold">
             <Row label="User id" value={userId.slice(0, 8)} />

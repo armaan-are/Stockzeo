@@ -780,8 +780,8 @@ export default function TradeDesk({
         </section>
       </section>
 
-      <aside className="space-y-6">
-        <section className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
+      <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
+        <section>
           <h2 className="text-lg font-bold">Order ticket</h2>
           <div className="mt-5 grid grid-cols-2 rounded-full bg-black/20 p-1 text-sm font-bold">
             {(["buy", "sell"] as const).map((option) => (
@@ -875,7 +875,7 @@ export default function TradeDesk({
           ) : null}
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+        <section>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold">Position</h2>
             {holding && !challengeSlug ? (

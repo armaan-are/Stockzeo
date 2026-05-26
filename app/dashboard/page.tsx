@@ -4,6 +4,7 @@ import AppSidebar from "@/components/app-sidebar";
 import CashOutButton from "@/components/cash-out-button";
 import { ContentContainer } from "@/components/content-container";
 import DashboardMoversCard from "@/components/dashboard-movers-card";
+import DashboardPerformanceRefresh from "@/components/dashboard-performance-refresh";
 import OnboardingModal from "@/components/onboarding-modal";
 import PerformanceChart from "@/components/performance-chart";
 import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
@@ -121,9 +122,12 @@ function toDashboardMoney(value: number) {
   return Number(value.toFixed(2));
 }
 
-type HistoryRange = "1m" | "3m" | "1y" | "all" | "custom";
+type HistoryRange = "1d" | "5d" | "1w" | "1m" | "3m" | "1y" | "all" | "custom";
 
 const historyRanges: { label: string; value: HistoryRange }[] = [
+  { label: "1D", value: "1d" },
+  { label: "5D", value: "5d" },
+  { label: "1W", value: "1w" },
   { label: "1M", value: "1m" },
   { label: "3M", value: "3m" },
   { label: "1YR", value: "1y" },
@@ -133,6 +137,18 @@ const historyRanges: { label: string; value: HistoryRange }[] = [
 
 function getHistoryStartDate(range: HistoryRange) {
   const date = new Date();
+
+  if (range === "1d") {
+    date.setDate(date.getDate() - 1);
+  }
+
+  if (range === "5d") {
+    date.setDate(date.getDate() - 5);
+  }
+
+  if (range === "1w") {
+    date.setDate(date.getDate() - 7);
+  }
 
   if (range === "1m") {
     date.setMonth(date.getMonth() - 1);
@@ -289,7 +305,7 @@ export default async function DashboardPage({
     (range) => range.value === resolvedSearchParams?.range
   )
     ? (resolvedSearchParams?.range as HistoryRange)
-    : "all";
+    : "1d";
   const historyStartDate = getHistoryStartDate(selectedRange);
 
   const [
@@ -535,6 +551,7 @@ export default async function DashboardPage({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-2xl font-bold">My Performance</h2>
+                    <DashboardPerformanceRefresh />
                   </div>
                   <div className="flex rounded-full bg-black/20 p-1">
                     {historyRanges.map((range) => (
@@ -738,12 +755,12 @@ export default async function DashboardPage({
               </section>
             </section>
 
-            <aside className="space-y-6">
-              <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+            <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
+              <section>
                 <h2 className="text-lg font-semibold">Biggest holding</h2>
                 {biggestHolding ? (
                   <Link
-                    className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-white/[0.04] p-4 transition hover:bg-white/[0.08]"
+                    className="mt-4 flex items-center justify-between gap-4 rounded-xl p-4 transition hover:bg-white/[0.08]"
                     href={
                       biggestHolding.symbol
                         ? `/trade/${biggestHolding.symbol}`
@@ -763,7 +780,7 @@ export default async function DashboardPage({
                     </span>
                   </Link>
                 ) : (
-                  <p className="mt-4 rounded-xl bg-white/[0.04] p-4 text-sm text-zinc-500">
+                  <p className="mt-4 rounded-xl p-4 text-sm text-zinc-500">
                     No holdings yet.
                   </p>
                 )}
@@ -771,13 +788,13 @@ export default async function DashboardPage({
 
               <DashboardMoversCard />
 
-              <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+              <section>
                 <h2 className="text-lg font-semibold">Watchlist</h2>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {watchlistItems.length ? (
                     watchlistItems.map((item) => (
                       <Link
-                        className="rounded-full bg-white/[0.06] px-3 py-2 text-sm font-black transition hover:bg-white/[0.1]"
+                        className="rounded-full px-3 py-2 text-sm font-black transition hover:bg-white/[0.1]"
                         href={item.symbol ? `/trade/${item.symbol}` : "/trade"}
                         key={item.id}
                       >
@@ -792,7 +809,7 @@ export default async function DashboardPage({
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+              <section>
                 <h2 className="text-lg font-semibold">Achievements</h2>
                 <div className="mt-4 space-y-3">
                   {achievements.length ? (
@@ -803,7 +820,7 @@ export default async function DashboardPage({
 
                       return (
                         <article
-                          className={`rounded-xl bg-white/[0.04] p-3 ${
+                          className={`rounded-xl p-3 ${
                             unlockedAt ? "" : "opacity-60"
                           }`}
                           key={achievement.id}

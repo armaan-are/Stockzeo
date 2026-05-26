@@ -489,8 +489,8 @@ export default function TradeDiscovery({
         </section>
       </section>
 
-      <aside className="space-y-6">
-        <section className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
+      <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
+        <section>
           <h2 className="text-lg font-bold">Account</h2>
           <div className="mt-4 space-y-3 text-sm font-bold">
             <Row
@@ -512,13 +512,13 @@ export default function TradeDiscovery({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+        <section>
           <h2 className="text-lg font-bold">Your holdings</h2>
           <div className="mt-4 space-y-3">
             {initialAccount.holdings.length ? (
               initialAccount.holdings.slice(0, 5).map((holding) => (
                 <Link
-                  className="flex items-center justify-between rounded-xl bg-white/[0.04] p-3 transition hover:bg-white/[0.08]"
+                  className="flex items-center justify-between rounded-xl p-3 transition hover:bg-white/[0.08]"
                   href={holding.symbol ? tradeHref(holding.symbol) : "/trade"}
                   key={holding.id}
                 >
@@ -544,12 +544,12 @@ export default function TradeDiscovery({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+        <section>
           <h2 className="text-lg font-bold">Recent trades</h2>
           <div className="mt-4 space-y-3">
             {initialAccount.trades.length ? (
               initialAccount.trades.slice(0, 4).map((trade) => (
-                <article className="rounded-xl bg-white/[0.04] p-3" key={trade.id}>
+                <article className="rounded-xl p-3" key={trade.id}>
                   <p className="text-sm font-bold">
                     {trade.side === "sell" ? "Sold" : "Bought"} {trade.symbol}
                   </p>

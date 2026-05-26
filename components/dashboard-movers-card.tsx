@@ -54,7 +54,7 @@ export default function DashboardMoversCard() {
   }, []);
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+    <section>
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Today movers</h2>
         <Link className="text-xs font-bold text-[#579EBF]" href="/trade">
@@ -65,7 +65,7 @@ export default function DashboardMoversCard() {
         {movers.length ? (
           movers.map((stock) => (
             <Link
-              className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] p-3 transition hover:bg-white/[0.08]"
+              className="flex items-center justify-between gap-3 rounded-xl p-3 transition hover:bg-white/[0.08]"
               href={`/trade/${stock.symbol}`}
               key={stock.symbol}
             >

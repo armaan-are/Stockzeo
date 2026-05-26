@@ -246,7 +246,7 @@ export default function ChallengesDashboard({
         </section>
       </div>
 
-      <aside className="xl:sticky xl:top-6 xl:self-start">
+      <aside className="self-start rounded-2xl bg-[#191D2D] p-5 xl:sticky xl:top-6">
         <ChallengeRulesPanel />
       </aside>
     </div>

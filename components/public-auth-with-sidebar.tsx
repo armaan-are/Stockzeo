@@ -26,10 +26,7 @@ export default function PublicAuthWithSidebar({
         <AppSidebar current={current} requireAuth />
         <div className="min-w-0 lg:overflow-y-auto">
           <header className="bg-[#101b2d] py-5">
-            <ContentContainer className="flex flex-wrap items-center justify-between gap-4">
-              <p className="text-sm font-black uppercase tracking-[0.16em] text-white/50">
-                StockZeo
-              </p>
+            <ContentContainer className="flex flex-wrap items-center justify-end gap-4">
               <nav className="flex flex-wrap gap-5 text-sm font-extrabold text-white/70">
                 <Link className="transition hover:text-white" href="/about">
                   About

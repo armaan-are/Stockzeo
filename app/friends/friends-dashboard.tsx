@@ -332,8 +332,8 @@ export default function FriendsDashboard({
         </section>
       </section>
 
-      <aside className="space-y-6">
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+      <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
+        <section>
           <h2 className="text-lg font-bold">Find friends</h2>
           <input
             className="mt-4 w-full border-b border-white/20 bg-transparent py-3 text-sm font-bold outline-none transition placeholder:text-zinc-600 focus:border-emerald-300"
@@ -344,7 +344,7 @@ export default function FriendsDashboard({
           <div className="mt-4 space-y-3">
             {results.map((profile) => (
               <button
-                className="flex w-full items-center justify-between gap-3 rounded-xl bg-white/[0.04] p-3 text-left transition hover:bg-white/[0.08]"
+                className="flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition hover:bg-white/[0.08]"
                 disabled={isPending || !profile.auth_user_id}
                 key={profile.auth_user_id}
                 onClick={() =>
@@ -364,14 +364,14 @@ export default function FriendsDashboard({
               </button>
             ))}
             {notice ? (
-              <p className="rounded-xl bg-black/20 p-3 text-sm font-bold text-zinc-200">
+              <p className="rounded-xl p-3 text-sm font-bold text-zinc-200">
                 {notice}
               </p>
             ) : null}
           </div>
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+        <section>
           <h2 className="text-lg font-bold">Friend requests</h2>
           <div className="mt-4 space-y-3">
             {visibleIncoming.length ? (
@@ -381,7 +381,7 @@ export default function FriendsDashboard({
                   : null;
 
                 return (
-                  <article className="rounded-xl bg-white/[0.04] p-3" key={request.id}>
+                  <article className="rounded-xl p-3" key={request.id}>
                     <p className="text-sm font-black">{displayName(profile)}</p>
                     <p className="mt-1 truncate text-xs font-semibold text-zinc-500">
                       Incoming request
@@ -413,7 +413,7 @@ export default function FriendsDashboard({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-5">
+        <section>
           <h2 className="text-lg font-bold">Sent requests</h2>
           <div className="mt-4 space-y-3">
             {outgoingRequests.length ? (
@@ -423,7 +423,7 @@ export default function FriendsDashboard({
                   : null;
 
                 return (
-                  <article className="rounded-xl bg-white/[0.04] p-3" key={request.id}>
+                  <article className="rounded-xl p-3" key={request.id}>
                     <p className="text-sm font-black">{displayName(profile)}</p>
                     <p className="mt-1 text-xs font-semibold text-zinc-500">
                       Pending
