@@ -45,3 +45,17 @@ The UI icon family is true-alpha pixel-art PNG artwork designed on a `16 x 16` g
 | `sidebar-challenges-selected.png` | Unlocked achievement toast; the cup silhouette links achievements to competition |
 
 Preview: [`previews/stockzeo-icon-set.svg`](./previews/stockzeo-icon-set.svg)
+
+## Challenge Collectibles
+
+The challenges rebuild adds true-alpha `32 x 32` mission and achievement
+sprites under `public/icons/challenge-pixel/`. These icons use one positive
+accent, `#5EE9B4`, with navy outlines and off-white details. UI code loads
+the compact named motifs through `components/challenge-icon.tsx`.
+
+| Motif | Use |
+| --- | --- |
+| `wallet`, `coin-stack`, `profit-chart` | Beginner and profit objectives |
+| `shield`, `stopwatch`, `lightning` | Risk and timed missions |
+| `campus`, `graduation` | Campus verification and competition |
+| `trophy`, `medal`, `bull`, `rocket` | Ranked missions, rewards, and milestones |

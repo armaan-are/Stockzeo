@@ -26,11 +26,26 @@ type Achievement = {
   icon: string | null;
   id: number;
   name: string | null;
+  slug: string | null;
 };
 
 type UserAchievement = {
   achieved_at: string | null;
   achievement_id: number | null;
+};
+
+type ChallengeCategory = {
+  id: number;
+  slug: "beginner" | "profit" | "risk" | "campus" | "speed";
+  sort_order: number;
+  subtitle: string;
+  title: string;
+};
+
+type ChallengeCategoryAssignment = {
+  category_id: number;
+  challenge_id: number;
+  sort_order: number;
 };
 
 export default async function ChallengesPage() {
@@ -43,6 +58,8 @@ export default async function ChallengesPage() {
   let challenges: ChallengeDefinition[] = [];
   let achievements: Achievement[] = [];
   let userAchievements: UserAchievement[] = [];
+  let challengeCategories: ChallengeCategory[] = [];
+  let categoryAssignments: ChallengeCategoryAssignment[] = [];
   let campusStatus: CampusStatus | null = null;
   const accountsByChallengeId = new Map<number, ChallengeAccount>();
   const leaderboardsByChallengeId = new Map<number, ChallengeLeaderboardEntry[]>();
@@ -51,30 +68,59 @@ export default async function ChallengesPage() {
     const service = createServiceClient();
     await ensurePrimaryCampusMembership(service, user);
     campusStatus = await getCampusStatus(service, user);
-    const [challengeResult, achievementsResult, userAchievementsResult] =
+    const [
+      challengeResult,
+      achievementsResult,
+      userAchievementsResult,
+      accountResult,
+      categoriesResult,
+      assignmentsResult,
+    ] =
       await Promise.all([
         service
           .from("challenge_definitions")
           .select(
-            "id,slug,title,subtitle,description,starting_cash,starts_at,ends_at,is_active,created_at,kind,scope,cadence,scoring_mode,rules,allowed_symbols,achievement_slug"
+            "id,slug,title,subtitle,description,starting_cash,starts_at,ends_at,is_active,created_at,kind,scope,cadence,scoring_mode,rules,allowed_symbols,achievement_slug,category,difficulty,featured,icon_key,objective_amount,sort_order"
           )
           .eq("is_active", true)
-          .order("created_at", { ascending: false }),
+          .order("sort_order", { ascending: true }),
         service
           .from("achievements")
-          .select("id,name,description,icon,display_order")
+          .select("id,slug,name,description,icon,display_order")
           .order("display_order", { ascending: true }),
         service
           .from("user_achievements")
           .select("achievement_id,achieved_at")
           .eq("user_id", user.id),
+        service
+          .from("challenge_accounts")
+          .select("challenge_id")
+          .eq("user_id", user.id),
+        service
+          .from("challenge_categories")
+          .select("id,slug,title,subtitle,sort_order")
+          .order("sort_order", { ascending: true }),
+        service
+          .from("challenge_category_assignments")
+          .select("category_id,challenge_id,sort_order")
+          .order("sort_order", { ascending: true }),
       ]);
 
-    if (challengeResult.error || achievementsResult.error || userAchievementsResult.error) {
+    if (
+      challengeResult.error ||
+      achievementsResult.error ||
+      userAchievementsResult.error ||
+      accountResult.error ||
+      categoriesResult.error ||
+      assignmentsResult.error
+    ) {
       throw new Error(
         challengeResult.error?.message ||
           achievementsResult.error?.message ||
-          userAchievementsResult.error?.message
+          userAchievementsResult.error?.message ||
+          accountResult.error?.message ||
+          categoriesResult.error?.message ||
+          assignmentsResult.error?.message
       );
     }
 
@@ -83,8 +129,17 @@ export default async function ChallengesPage() {
     ) as ChallengeDefinition[];
     achievements = (achievementsResult.data ?? []) as Achievement[];
     userAchievements = (userAchievementsResult.data ?? []) as UserAchievement[];
+    challengeCategories = (categoriesResult.data ?? []) as ChallengeCategory[];
+    categoryAssignments = (assignmentsResult.data ?? []) as ChallengeCategoryAssignment[];
+    const joinedDefinitionIds = new Set(
+      (accountResult.data ?? []).map((account) => account.challenge_id)
+    );
+    const snapshotChallenges = challenges.filter(
+      (challenge, index) =>
+        challenge.featured || index < 2 || joinedDefinitionIds.has(challenge.id)
+    );
     const snapshots = await Promise.all(
-      challenges.map(async (challenge) => ({
+      snapshotChallenges.map(async (challenge) => ({
         challenge,
         snapshot: await getChallengeSnapshot({
           campusId: campusStatus?.campus?.id,
@@ -131,6 +186,8 @@ export default async function ChallengesPage() {
               accountsByChallengeId={accountsByChallengeId}
               achievements={achievements}
               campusStatus={campusStatus}
+              categories={challengeCategories}
+              categoryAssignments={categoryAssignments}
               challenges={challenges}
               leaderboardsByChallengeId={leaderboardsByChallengeId}
               userAchievements={userAchievements}

@@ -1,16 +1,12 @@
-import ChallengeRulesPanel from "./challenge-rules-panel";
+import { ChallengeIcon, getAchievementIconKey } from "@/components/challenge-icon";
 import type {
   ChallengeAccount,
   ChallengeDefinition,
   ChallengeLeaderboardEntry,
 } from "@/lib/challenges/types";
 import type { CampusStatus } from "@/lib/campus/account";
-import earningsSprintImage from "@/images/challenges/earnings-sprint.png";
-import greenWeekImage from "@/images/challenges/green-week.png";
-import megaCapClimbImage from "@/images/challenges/mega-cap-climb.png";
-import smallStackLadderImage from "@/images/challenges/small-stack-ladder.png";
-import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 type Achievement = {
   description: string | null;
@@ -18,6 +14,7 @@ type Achievement = {
   icon: string | null;
   id: number;
   name: string | null;
+  slug: string | null;
 };
 
 type UserAchievement = {
@@ -25,35 +22,22 @@ type UserAchievement = {
   achievement_id: number | null;
 };
 
-const challengeVisuals: Record<string, StaticImageData> = {
-  "earnings-sprint": earningsSprintImage,
-  "green-week": greenWeekImage,
-  "mega-cap-climb": megaCapClimbImage,
-  "small-stack-ladder": smallStackLadderImage,
+type ChallengeCategory = {
+  id: number;
+  slug: NonNullable<ChallengeDefinition["category"]>;
+  sort_order: number;
+  subtitle: string;
+  title: string;
 };
 
-const visualChallengeOrder = [
-  "earnings-sprint",
-  "mega-cap-climb",
-  "green-week",
-  "small-stack-ladder",
-];
-
-const challengeCardSummaries: Record<string, string> = {
-  "earnings-sprint": "Trade a $250 bankroll around big earnings moves.",
-  "green-week": "Use $150 to finish the week in the green.",
-  "hundred-dollar-heat": "Start with $100 and make every trade count.",
-  "mega-cap-climb": "Use $500 to climb with the market leaders.",
-  "small-stack-ladder": "Turn $50 into the next step up.",
+type ChallengeCategoryAssignment = {
+  category_id: number;
+  challenge_id: number;
+  sort_order: number;
 };
 
-const achievementAccents = [
-  "bg-emerald-400 text-white",
-  "bg-violet-400 text-white",
-  "bg-sky-400 text-white",
-  "bg-amber-300 text-[#28200b]",
-  "bg-rose-400 text-white",
-];
+const railClass =
+  "overflow-x-auto pb-3 [scrollbar-color:rgba(148,163,184,0.4)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/40";
 
 function formatCurrency(value: number, digits = 0) {
   return new Intl.NumberFormat("en-US", {
@@ -63,43 +47,30 @@ function formatCurrency(value: number, digits = 0) {
   }).format(value);
 }
 
-function formatPercent(value: number) {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+function getStats(challenge: ChallengeDefinition, account?: ChallengeAccount) {
+  const bankroll = Number(challenge.starting_cash ?? 100);
+  const equity = Number(account?.total_value ?? bankroll);
+  const realized = Number(account?.realized_gain_loss ?? 0);
+  const target = Number(
+    challenge.objective_amount ?? (challenge.rules?.minProfit as number | undefined) ?? 0
+  );
+  const progress =
+    target > 0 ? Math.min(100, Math.max(0, (realized / target) * 100)) : account ? 0 : 0;
+  return { bankroll, equity, progress, realized };
 }
 
-function getChallengeStats(
-  challenge: ChallengeDefinition,
-  account?: ChallengeAccount
-) {
-  const startingCash = Number(challenge.starting_cash ?? 100);
-  const totalValue = Number(account?.total_value ?? startingCash);
-  const gainLoss = totalValue - startingCash;
-
-  return {
-    returnPercent: startingCash > 0 ? (gainLoss / startingCash) * 100 : 0,
-    startingCash,
-  };
-}
-
-function getEndLabel(endsAt: string | null) {
-  if (!endsAt) {
-    return "No deadline";
-  }
-
-  const remainingMs = new Date(endsAt).getTime() - Date.now();
-
-  if (remainingMs <= 0) {
-    return "Ended";
-  }
-
-  const days = Math.ceil(remainingMs / (1000 * 60 * 60 * 24));
-  return `${days}d left`;
+function statusFor(challenge: ChallengeDefinition, account: ChallengeAccount | undefined, complete: boolean) {
+  if (complete) return "Complete";
+  if (account) return "Active";
+  return challenge.scope === "campus" ? "Locked" : "Open";
 }
 
 export default function ChallengesDashboard({
   accountsByChallengeId,
   achievements,
   campusStatus,
+  categories,
+  categoryAssignments,
   challenges,
   leaderboardsByChallengeId,
   userAchievements,
@@ -107,309 +78,254 @@ export default function ChallengesDashboard({
   accountsByChallengeId: Map<number, ChallengeAccount>;
   achievements: Achievement[];
   campusStatus: CampusStatus | null;
+  categories: ChallengeCategory[];
+  categoryAssignments: ChallengeCategoryAssignment[];
   challenges: ChallengeDefinition[];
   leaderboardsByChallengeId: Map<number, ChallengeLeaderboardEntry[]>;
   userAchievements: UserAchievement[];
 }) {
-  const challengeBySlug = new Map(
-    challenges
-      .filter((challenge) => challenge.slug)
-      .map((challenge) => [challenge.slug as string, challenge])
-  );
-  const goals = challenges.filter((challenge) => challenge.kind === "goal");
-  const globalCompetitions = challenges.filter(
-    (challenge) => challenge.kind === "competition" && challenge.scope === "global"
-  );
-  const campusCompetitions = challenges.filter(
-    (challenge) => challenge.kind === "competition" && challenge.scope === "campus"
-  );
-  const rankedVisualChallenges = visualChallengeOrder
-    .map((slug) => challengeBySlug.get(slug))
-    .filter(
-      (challenge): challenge is ChallengeDefinition =>
-        Boolean(challenge && challenge.kind === "goal")
-    );
-  const topChallenges = [
-    ...rankedVisualChallenges,
-    ...goals.filter(
-      (challenge) =>
-        !rankedVisualChallenges.some((shown) => shown.id === challenge.id)
-    ),
-  ].slice(0, 4);
-  const joinedChallenges = challenges.filter((challenge) =>
-    accountsByChallengeId.has(challenge.id)
-  );
-  const unlockedAchievements = new Map(
+  const unlocked = new Map(
     userAchievements
       .filter((achievement) => achievement.achievement_id !== null)
-      .map((achievement) => [
-        achievement.achievement_id as number,
-        achievement.achieved_at,
-      ])
+      .map((achievement) => [achievement.achievement_id as number, achievement.achieved_at])
   );
+  const completedSlugs = new Set(
+    achievements
+      .filter((achievement) => unlocked.has(achievement.id))
+      .map((achievement) => achievement.slug)
+      .filter((slug): slug is string => Boolean(slug))
+  );
+  const isComplete = (challenge: ChallengeDefinition) =>
+    Boolean(challenge.achievement_slug && completedSlugs.has(challenge.achievement_slug));
+  const ordered = [...challenges].sort(
+    (left, right) => Number(left.sort_order ?? 100) - Number(right.sort_order ?? 100)
+  );
+  const visibleById = new Map(ordered.map((challenge) => [challenge.id, challenge]));
+  const browseRows = categories.map((category) => ({
+    ...category,
+    challenges: categoryAssignments
+      .filter((assignment) => assignment.category_id === category.id)
+      .map((assignment) => visibleById.get(assignment.challenge_id))
+      .filter((challenge): challenge is ChallengeDefinition => Boolean(challenge)),
+  }));
+  const featured = [
+    ...ordered.filter((challenge) => challenge.featured),
+    ...ordered.filter((challenge) => !challenge.featured),
+  ].slice(0, 2);
+  const active = ordered.filter((challenge) => accountsByChallengeId.has(challenge.id));
+  const recentUnlocked = achievements
+    .filter((achievement) => unlocked.has(achievement.id))
+    .sort(
+      (left, right) =>
+        new Date(unlocked.get(right.id) ?? 0).getTime() -
+        new Date(unlocked.get(left.id) ?? 0).getTime()
+    );
 
   return (
-    <div className="mt-8 grid gap-10 pb-8 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="space-y-10">
-        <section id="top-challenges">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-bold">Featured goals</h2>
-              <p className="mt-2 text-sm font-semibold text-zinc-500">
-                Complete focused paper-trading missions and earn badges.
-              </p>
-            </div>
-            <span className="text-xs font-black uppercase tracking-[0.16em] text-emerald-300">
-              {goals.length} goals
-            </span>
-          </div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            {topChallenges.map((challenge, index) => (
-              <TopChallengeCard
+    <div className="mt-8 grid gap-10 pb-20 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="min-w-0 space-y-9">
+        <section>
+          <h2 className="text-2xl font-bold">Featured challenges</h2>
+          <div className="mt-5 grid gap-4 lg:grid-cols-2">
+            {featured.map((challenge) => (
+              <FeaturedChallenge
                 account={accountsByChallengeId.get(challenge.id)}
                 challenge={challenge}
                 key={challenge.id}
-                leaderboardsByChallengeId={leaderboardsByChallengeId}
-                rank={index + 1}
+                leaderboard={leaderboardsByChallengeId.get(challenge.id) ?? []}
               />
             ))}
-            {!topChallenges.length ? (
-              <p className="py-6 text-sm font-semibold text-zinc-500">
-                Run the challenge seed SQL to publish the first challenges.
-              </p>
-            ) : null}
           </div>
         </section>
 
-        <section>
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-xl font-bold">In progress</h2>
-            <Link
-              className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
-              href="#top-challenges"
-            >
-              Find another challenge -&gt;
-            </Link>
-          </div>
-          <div className="mt-4 space-y-1">
-            {joinedChallenges.length ? (
-              joinedChallenges.map((challenge) => (
-                <ActiveChallengeRow
+        {active.length ? (
+          <section>
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-bold">Active challenges</h2>
+              <span className="text-xs text-zinc-500">{active.length} running</span>
+            </div>
+            <div className="mt-5 divide-y divide-white/[0.07]">
+              {active.slice(0, 4).map((challenge) => (
+                <ActiveRow
                   account={accountsByChallengeId.get(challenge.id) as ChallengeAccount}
                   challenge={challenge}
                   key={challenge.id}
                   leaderboard={leaderboardsByChallengeId.get(challenge.id) ?? []}
                 />
-              ))
-            ) : (
-              <p className="py-6 text-sm font-semibold text-zinc-400">
-                Join a challenge above to track your return and rank here.
-              </p>
-            )}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
-        <section>
-          <div>
-            <h2 className="text-xl font-bold">Live global competitions</h2>
-            <p className="mt-2 text-sm font-semibold text-zinc-500">
-              Realized sales set the rank. Positions cash out automatically at round close.
-            </p>
-          </div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            {globalCompetitions.map((challenge) => (
-              <TopChallengeCard
-                account={accountsByChallengeId.get(challenge.id)}
-                challenge={challenge}
-                key={challenge.id}
-                leaderboardsByChallengeId={leaderboardsByChallengeId}
-                rank={leaderboardsByChallengeId.get(challenge.id)?.find(
-                  (entry) => entry.isCurrentUser
-                )?.rank ?? 0}
-              />
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <div className="rounded-2xl border border-white/[0.08] bg-[#101a2c] p-5">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-[#8fc8dd]">
-              Campus arena
-            </p>
-            {campusStatus?.campus ? (
-              <>
-                <h2 className="mt-3 text-2xl font-bold">{campusStatus.campus.name}</h2>
-                <p className="mt-2 text-sm font-semibold text-zinc-400">
-                  Private live rankings for verified members of {campusStatus.campus.domain}.
-                </p>
-                <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                  {campusCompetitions.map((challenge) => (
-                    <TopChallengeCard
+        <section className="space-y-8">
+          {browseRows.map((row) => {
+            const rowChallenges = row.challenges;
+            return (
+              <div key={row.slug}>
+                <div className="mb-4 flex items-baseline justify-between gap-3">
+                  <h2 className="text-2xl font-bold">{row.title}</h2>
+                  <span className="text-xs text-zinc-500">{rowChallenges.length} challenges</span>
+                </div>
+                <div className={`flex gap-3 ${railClass}`}>
+                  {rowChallenges.map((challenge) => (
+                    <ChallengeTile
                       account={accountsByChallengeId.get(challenge.id)}
                       challenge={challenge}
-                      key={challenge.id}
-                      leaderboardsByChallengeId={leaderboardsByChallengeId}
-                      rank={0}
+                      complete={isComplete(challenge)}
+                      key={`${row.slug}-${challenge.id}`}
                     />
                   ))}
+                  {!rowChallenges.length ? (
+                    <p className="py-8 text-sm text-zinc-500">
+                      {row.slug === "campus" && !campusStatus?.campus
+                        ? "Verify a campus email to enter private arenas."
+                        : "No challenges published in this category."}
+                    </p>
+                  ) : null}
                 </div>
-              </>
-            ) : (
-              <>
-                <h2 className="mt-3 text-2xl font-bold">Compete with your campus</h2>
-                <p className="mt-2 text-sm font-semibold leading-6 text-zinc-400">
-                  Verify a .edu email in Settings to unlock private university rounds.
-                </p>
-                <Link
-                  className="mt-5 inline-block rounded-full bg-emerald-300 px-5 py-3 text-sm font-black text-black transition hover:bg-emerald-200"
-                  href="/settings"
-                >
-                  Verify campus
-                </Link>
-              </>
-            )}
-          </div>
-        </section>
-
-        <section>
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-xl font-bold">Achievements</h2>
-            <Link
-              className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
-              href="/achievements"
-            >
-              View all achievements -&gt;
-            </Link>
-          </div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {achievements.slice(0, 5).map((achievement, index) => {
-              const unlockedAt = unlockedAchievements.get(achievement.id);
-
-              return (
-                <article
-                  className="min-h-44 rounded-xl border border-white/[0.07] bg-[#101a2c] p-4"
-                  key={achievement.id}
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`grid h-9 w-9 place-items-center rounded-lg text-xs font-black ${
-                        achievementAccents[index % achievementAccents.length]
-                      }`}
-                    >
-                      {achievement.icon || "SZ"}
-                    </span>
-                    {unlockedAt ? (
-                      <span className="grid h-5 w-5 place-items-center rounded-full bg-emerald-300 text-[11px] font-black text-[#06251a]">
-                        {"\u2713"}
-                      </span>
-                    ) : null}
-                  </div>
-                  <h3 className="mt-5 text-sm font-bold text-white">
-                    {achievement.name || "Achievement"}
-                  </h3>
-                  <p className="mt-2 line-clamp-2 text-xs font-medium leading-5 text-zinc-400">
-                    {achievement.description || "Complete more challenge activity to unlock this."}
-                  </p>
-                  <p
-                    className={`mt-4 text-[11px] font-semibold ${
-                      unlockedAt ? "text-emerald-300" : "text-zinc-500"
-                    }`}
-                  >
-                    {unlockedAt
-                      ? `Unlocked ${new Date(unlockedAt).toLocaleDateString()}`
-                      : "Locked"}
-                  </p>
-                </article>
-              );
-            })}
-            {!achievements.length ? (
-              <p className="py-6 text-sm font-semibold text-zinc-500">
-                Run the MVP SQL seed to publish achievements.
-              </p>
-            ) : null}
-          </div>
+              </div>
+            );
+          })}
         </section>
       </div>
 
-      <aside className="self-start rounded-2xl bg-[#191D2D] p-5 xl:sticky xl:top-6">
-        <ChallengeRulesPanel />
+      <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
+        <CampusVerify status={campusStatus} />
+        <UtilityPanel title="Achievement streak">
+          <div className="flex items-center gap-3">
+            <ChallengeIcon className="h-9 w-9" icon="lightning" />
+            <div>
+              <p className="text-2xl font-semibold text-[#5EE9B4]">{recentUnlocked.length}</p>
+              <p className="text-xs text-zinc-500">badges secured</p>
+            </div>
+          </div>
+          <div className="mt-4 h-1.5 rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-[#5EE9B4]"
+              style={{ width: `${Math.min(100, (recentUnlocked.length / Math.max(achievements.length, 1)) * 100)}%` }}
+            />
+          </div>
+        </UtilityPanel>
+        <UtilityPanel title="Recent badges">
+          <div className="space-y-3">
+            {(recentUnlocked.length ? recentUnlocked.slice(0, 3) : achievements.slice(0, 3)).map(
+              (achievement) => (
+                <div className="flex items-center gap-3" key={achievement.id}>
+                  <ChallengeIcon
+                    className="h-8 w-8"
+                    icon={getAchievementIconKey(achievement.icon, achievement.slug)}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold">{achievement.name}</p>
+                    <p className="text-[11px] text-zinc-500">
+                      {unlocked.has(achievement.id) ? "Unlocked" : "In progress"}
+                    </p>
+                  </div>
+                </div>
+              )
+            )}
+          </div>
+        </UtilityPanel>
+        <UtilityPanel title="Mini leaderboard">
+          {(leaderboardsByChallengeId.get(featured[0]?.id) ?? []).slice(0, 3).map((entry) => (
+            <div className="flex justify-between py-1.5 text-xs" key={entry.rank}>
+              <span className={entry.isCurrentUser ? "text-[#5EE9B4]" : "text-zinc-300"}>
+                #{entry.rank} {entry.displayName}
+              </span>
+              <span className="text-zinc-500">{formatCurrency(entry.totalEquity)}</span>
+            </div>
+          ))}
+        </UtilityPanel>
+        <UtilityPanel title="Friend rank movement">
+          <p className="text-xs leading-5 text-zinc-400">
+            Enter an active arena to compare equity and rank movement with friends.
+          </p>
+        </UtilityPanel>
       </aside>
     </div>
   );
 }
 
-function TopChallengeCard({
+function FeaturedChallenge({
   account,
   challenge,
-  leaderboardsByChallengeId,
-  rank,
+  leaderboard,
 }: {
   account?: ChallengeAccount;
   challenge: ChallengeDefinition;
-  leaderboardsByChallengeId: Map<number, ChallengeLeaderboardEntry[]>;
-  rank: number;
+  leaderboard: ChallengeLeaderboardEntry[];
 }) {
-  const stats = getChallengeStats(challenge, account);
-  const visual = challenge.slug ? challengeVisuals[challenge.slug] : undefined;
-  const summary = challenge.slug ? challengeCardSummaries[challenge.slug] : undefined;
-  const players = leaderboardsByChallengeId.get(challenge.id)?.length ?? 0;
-
+  const stats = getStats(challenge, account);
   return (
-    <article className="flex min-h-[340px] flex-col rounded-xl border border-white/[0.07] bg-[#101a2c] p-4 transition hover:border-white/[0.14]">
-      <div className="flex items-center justify-between gap-3">
-        <span className="rounded-full bg-[#8fc8dd] px-2.5 py-1 text-[10px] font-black text-[#071625]">
-          {challenge.kind === "competition"
-            ? challenge.cadence === "daily" ? "DAILY" : "MONTHLY"
-            : `#${rank || "GOAL"}`}
-        </span>
-        <span className="text-xs font-bold text-emerald-300">
-          {account ? formatPercent(stats.returnPercent) : "Open"}
-        </span>
+    <article className="flex min-h-[248px] flex-col rounded-2xl border border-white/10 bg-white/[0.025] p-5 transition hover:border-white/20 hover:bg-white/[0.04]">
+      <ChallengeIcon className="h-12 w-12" subject={challenge} />
+      <div className="mt-4 min-w-0">
+        <h3 className="text-xl font-semibold tracking-tight">{challenge.title}</h3>
+        <p className="mt-2 line-clamp-2 text-sm font-medium leading-5 text-zinc-400">
+          {challenge.description ?? challenge.subtitle}
+        </p>
       </div>
-      {visual ? (
-        <Image
-          alt=""
-          className="mx-auto my-3 h-24 w-24 rounded-lg object-cover"
-          height={96}
-          src={visual}
-          width={96}
-        />
-      ) : (
-        <span className="mx-auto my-3 grid h-24 w-24 place-items-center rounded-lg bg-white/[0.04] text-3xl text-emerald-300">
-          {"\u2197"}
-        </span>
-      )}
-      <h3 className="text-lg font-bold text-white">{challenge.title || "Challenge"}</h3>
-      <p className="mt-2 line-clamp-2 text-xs font-medium leading-5 text-zinc-400">
-        {summary || challenge.subtitle || challenge.description || "Grow your challenge bankroll."}
-      </p>
-      <div className="mt-auto grid grid-cols-2 gap-2 pt-4 text-xs">
-        <span>
-          <span className="block text-zinc-500">Bankroll</span>
-          <span className="mt-1 block font-bold text-zinc-100">
-            {formatCurrency(stats.startingCash)}
-          </span>
-        </span>
-        <span>
-          <span className="block text-zinc-500">
-            {challenge.kind === "competition" ? "Ranked" : "Players"}
-          </span>
-          <span className="mt-1 block font-bold text-zinc-100">
-            {players || "New"}
-          </span>
-        </span>
+      <div className="mt-auto pt-5">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-4">
+          <Progress value={stats.progress} />
+          <Data label="Bankroll" value={formatCurrency(stats.bankroll)} />
+          <Data label="Players" value={`${leaderboard.length || 0}`} />
+        </div>
+        <Link
+          className="mt-5 block rounded-lg bg-[#5EE9B4] px-3 py-2.5 text-center text-xs font-semibold text-[#0B1426] transition hover:bg-[#5EE9B4]/90"
+          href={`/challenges/${challenge.slug}`}
+        >
+          {account ? "Resume challenge" : "Enter challenge"}
+        </Link>
       </div>
-      <Link
-        className="mt-4 block rounded-lg border border-emerald-300/25 px-3 py-2 text-center text-xs font-semibold text-emerald-300 transition hover:bg-emerald-300/10"
-        href={challenge.slug ? `/challenges/${challenge.slug}` : "/challenges"}
-      >
-        {account ? "Open challenge" : "Join challenge"}
-      </Link>
     </article>
   );
 }
 
-function ActiveChallengeRow({
+function ChallengeTile({
+  account,
+  challenge,
+  complete,
+}: {
+  account?: ChallengeAccount;
+  challenge: ChallengeDefinition;
+  complete: boolean;
+}) {
+  const stats = getStats(challenge, account);
+  const status = statusFor(challenge, account, complete);
+  return (
+    <Link
+      className="flex min-h-[152px] min-w-[216px] flex-col rounded-xl bg-white/[0.035] p-3.5 transition hover:bg-white/[0.065]"
+      href={`/challenges/${challenge.slug}`}
+    >
+      <div className="flex items-start justify-between">
+        <ChallengeIcon subject={challenge} />
+        <span
+          className={`rounded-full px-2 py-1 text-[10px] font-semibold ${
+            status === "Active" || status === "Complete"
+              ? "bg-[#5EE9B4]/10 text-[#5EE9B4]"
+              : "bg-white/[0.05] text-zinc-500"
+          }`}
+        >
+          {status}
+        </span>
+      </div>
+      <p className="mt-3 truncate text-sm font-semibold">{challenge.title}</p>
+      <p className="mt-1 truncate text-[11px] font-medium text-zinc-500">{challenge.subtitle}</p>
+      <div className="mt-auto flex items-end justify-between pt-3 text-xs">
+        <span className="font-semibold text-zinc-300">{formatCurrency(stats.bankroll)}</span>
+        <span className="text-zinc-500">
+          {challenge.difficulty ?? "rookie"}
+        </span>
+      </div>
+      <div className="mt-2 h-1 rounded-full bg-white/10">
+        <div className="h-full rounded-full bg-[#5EE9B4]" style={{ width: `${complete ? 100 : stats.progress}%` }} />
+      </div>
+    </Link>
+  );
+}
+
+function ActiveRow({
   account,
   challenge,
   leaderboard,
@@ -418,44 +334,73 @@ function ActiveChallengeRow({
   challenge: ChallengeDefinition;
   leaderboard: ChallengeLeaderboardEntry[];
 }) {
-  const stats = getChallengeStats(challenge, account);
-  const visual = challenge.slug ? challengeVisuals[challenge.slug] : undefined;
+  const stats = getStats(challenge, account);
   const rank = leaderboard.find((entry) => entry.isCurrentUser)?.rank;
-
   return (
     <Link
-      className="grid gap-4 rounded-lg px-1 py-4 transition hover:bg-white/[0.03] sm:px-3 md:grid-cols-[minmax(180px,1.4fr)_110px_90px_100px_94px_28px] md:items-center"
-      href={challenge.slug ? `/challenges/${challenge.slug}` : "/challenges"}
+      className="grid gap-3 py-4 transition hover:bg-white/[0.02] sm:grid-cols-[minmax(180px,1fr)_120px_110px_72px] sm:items-center"
+      href={`/challenges/${challenge.slug}`}
     >
-      <span className="flex items-center gap-3">
-        {visual ? (
-          <Image alt="" className="h-11 w-11 rounded-full object-cover" height={44} src={visual} width={44} />
-        ) : (
-          <span className="grid h-11 w-11 place-items-center rounded-full bg-white/[0.06] text-emerald-300">
-            {"\u2197"}
-          </span>
-        )}
-        <span>
-          <span className="block text-sm font-bold">{challenge.title || "Challenge"}</span>
-          <span className="mt-1 block text-xs font-medium text-zinc-500">
-            {formatCurrency(stats.startingCash)} bankroll
-          </span>
-        </span>
+      <span className="flex items-center gap-3 text-sm font-semibold">
+        <ChallengeIcon subject={challenge} />
+        {challenge.title}
       </span>
-      <span className={`text-sm font-bold ${stats.returnPercent >= 0 ? "text-emerald-300" : "text-red-300"}`}>
-        {formatPercent(stats.returnPercent)}
-      </span>
-      <span className="text-sm font-bold text-white">
-        {rank ? `#${rank}` : "--"}
-        <span className="block text-[10px] font-medium text-zinc-500">
-          of {leaderboard.length || "--"}
-        </span>
-      </span>
-      <span className="text-sm font-medium text-zinc-300">{getEndLabel(challenge.ends_at)}</span>
-      <span className="w-fit rounded-full bg-emerald-300/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">
-        Active
-      </span>
-      <span className="hidden text-right text-lg text-zinc-500 md:block">{"\u203a"}</span>
+      <Progress value={stats.progress} />
+      <span className="text-xs text-zinc-400">{formatCurrency(stats.equity, 2)} equity</span>
+      <span className="text-xs font-semibold text-[#5EE9B4]">{rank ? `#${rank}` : "Active"}</span>
     </Link>
+  );
+}
+
+function Progress({ value }: { value: number }) {
+  return (
+    <span>
+      <span className="block text-xs font-semibold text-zinc-300">{Math.round(value)}%</span>
+      <span className="mt-1 block h-1 w-full rounded-full bg-white/10">
+        <span className="block h-full rounded-full bg-[#5EE9B4]" style={{ width: `${value}%` }} />
+      </span>
+    </span>
+  );
+}
+
+function Data({ label, value }: { label: string; value: string }) {
+  return (
+    <span>
+      <span className="block text-[10px] font-semibold text-zinc-500">{label}</span>
+      <span className="mt-1 block text-xs font-semibold text-zinc-200">{value}</span>
+    </span>
+  );
+}
+
+function UtilityPanel({ children, title }: { children: ReactNode; title: string }) {
+  return (
+    <section>
+      <h2 className="mb-4 text-lg font-bold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function CampusVerify({ status }: { status: CampusStatus | null }) {
+  return (
+    <section>
+      <div className="flex items-center gap-3">
+        <ChallengeIcon icon={status?.campus ? "graduation" : "campus"} />
+        <div>
+          <h2 className="text-lg font-bold">Campus verify</h2>
+          <p className="text-xs text-zinc-500">
+            {status?.campus?.name ?? "Unlock private boards"}
+          </p>
+        </div>
+      </div>
+      <Link
+        className="mt-4 block rounded-lg border border-white/10 px-3 py-2 text-center text-xs text-zinc-300 hover:border-[#5EE9B4]/40 hover:text-[#5EE9B4]"
+        href="/settings"
+      >
+        {status?.campus ? "Manage verification" : "Verify student email"}
+      </Link>
+    </section>
   );
 }

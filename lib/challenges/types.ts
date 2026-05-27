@@ -2,15 +2,21 @@ export type ChallengeDefinition = {
   achievement_slug: string | null;
   allowed_symbols: string[] | null;
   cadence: "none" | "daily" | "monthly" | null;
+  category: "beginner" | "profit" | "risk" | "campus" | "speed" | null;
   created_at: string | null;
   description: string | null;
+  difficulty: "rookie" | "skilled" | "elite" | null;
   ends_at: string | null;
+  featured: boolean | null;
+  icon_key: string | null;
   id: number;
   is_active: boolean | null;
   kind: "goal" | "competition" | null;
+  objective_amount: number | null;
   rules: Record<string, unknown> | null;
   scope: "global" | "campus" | null;
   scoring_mode: string | null;
+  sort_order: number | null;
   starting_cash: number | null;
   starts_at: string | null;
   subtitle: string | null;
@@ -60,6 +66,14 @@ export type ChallengeTrade = {
   total_amount: number | null;
   realized_gain_loss: number | null;
   user_id: string | null;
+};
+
+export type ChallengeProgressEvent = {
+  created_at: string | null;
+  equity: number | null;
+  event_type: "joined" | "trade" | "completed" | null;
+  id: number;
+  progress_percent: number | null;
 };
 
 export type ChallengeLeaderboardEntry = {

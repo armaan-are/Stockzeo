@@ -1,16 +1,18 @@
 "use client";
 
+import { ChallengeIcon } from "@/components/challenge-icon";
 import type {
   ChallengeAccount,
   ChallengeDefinition,
   ChallengeHolding,
   ChallengeLeaderboardEntry,
+  ChallengeProgressEvent,
   ChallengeTrade,
   FriendProfile,
   Friendship,
 } from "@/lib/challenges/types";
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 
 type Snapshot = {
   account: ChallengeAccount | null;
@@ -22,15 +24,13 @@ type Snapshot = {
   globalLeaderboard: ChallengeLeaderboardEntry[];
   holdings: ChallengeHolding[];
   pendingFriendRequests: Friendship[];
+  progressEvents: ChallengeProgressEvent[];
   progress: string | null;
-  round: {
-    ends_at: string;
-    status: "active" | "settling" | "settled";
-  } | null;
+  round: { ends_at: string; status: "active" | "settling" | "settled" } | null;
   trades: ChallengeTrade[];
 };
 
-function formatCurrency(value: number) {
+function money(value: number) {
   return new Intl.NumberFormat("en-US", {
     currency: "USD",
     maximumFractionDigits: 2,
@@ -38,16 +38,11 @@ function formatCurrency(value: number) {
   }).format(value);
 }
 
-function formatPercent(value: number) {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
-}
-
 function displayName(profile: FriendProfile) {
   const name = [profile["First Name"], profile["Last Name"]]
     .map((part) => part?.trim())
     .filter(Boolean)
     .join(" ");
-
   return name || profile.email || "Trader";
 }
 
@@ -60,7 +55,6 @@ export default function ChallengeDetail({
 }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [message, setMessage] = useState("");
-  const [showJoinNotice, setShowJoinNotice] = useState(false);
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
   const [friendQuery, setFriendQuery] = useState("");
   const [friendResults, setFriendResults] = useState<FriendProfile[]>([]);
@@ -68,40 +62,37 @@ export default function ChallengeDetail({
   const challenge = snapshot.challenge;
   const account = snapshot.account;
   const startingCash = Number(account?.starting_cash ?? challenge?.starting_cash ?? 100);
-  const cashBalance = Number(account?.cash_balance ?? startingCash);
-  const totalValue = Number(account?.total_value ?? startingCash);
+  const cash = Number(account?.cash_balance ?? startingCash);
+  const equity = Number(account?.total_value ?? startingCash);
+  const unrealized = Number(account?.unrealized_gain_loss ?? 0);
+  const realized = Number(account?.realized_gain_loss ?? 0);
   const holdingsValue = snapshot.holdings.reduce(
-    (total, holding) =>
-      total + Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0),
+    (total, holding) => total + Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0),
     0
   );
-  const gainLoss = totalValue - startingCash;
-  const progressPercent = startingCash > 0
-    ? Math.max(0, Math.min(100, (totalValue / (startingCash * 2)) * 100))
-    : 0;
+  const target = Number(
+    challenge?.objective_amount ??
+      (challenge?.rules?.minProfit as number | undefined) ??
+      0
+  );
+  const remaining = Math.max(0, target - realized);
+  const progressPercent = target > 0 ? Math.min(100, Math.max(0, (realized / target) * 100)) : 0;
+  const ownRank = snapshot.globalLeaderboard.find((entry) => entry.isCurrentUser)?.rank;
+  const bestFriend = snapshot.friendsLeaderboard.find((entry) => !entry.isCurrentUser);
   const tradeHref = `/trade?challenge=${encodeURIComponent(slug)}`;
 
   useEffect(() => {
     let ignore = false;
-
     async function searchFriends() {
       if (friendQuery.trim().length < 2) {
         setFriendResults([]);
         return;
       }
-
-      const response = await fetch(
-        `/api/friends/search?q=${encodeURIComponent(friendQuery)}`
-      );
+      const response = await fetch(`/api/friends/search?q=${encodeURIComponent(friendQuery)}`);
       const data = (await response.json()) as { results?: FriendProfile[] };
-
-      if (!ignore) {
-        setFriendResults(response.ok ? data.results ?? [] : []);
-      }
+      if (!ignore) setFriendResults(response.ok ? data.results ?? [] : []);
     }
-
     const timeout = window.setTimeout(searchFriends, 250);
-
     return () => {
       ignore = true;
       window.clearTimeout(timeout);
@@ -111,49 +102,34 @@ export default function ChallengeDetail({
   function joinChallenge() {
     startTransition(async () => {
       setMessage("");
-      const response = await fetch(`/api/challenges/${slug}/join`, {
-        method: "POST",
-      });
-      const data = (await response.json()) as {
-        error?: string;
-        snapshot?: Snapshot;
-      };
-
+      const response = await fetch(`/api/challenges/${slug}/join`, { method: "POST" });
+      const data = (await response.json()) as { error?: string; snapshot?: Snapshot };
       if (!response.ok || !data.snapshot) {
         setMessage(data.error ?? "Unable to join challenge.");
         return;
       }
-
       setSnapshot(data.snapshot);
-      setMessage("");
-      setShowJoinNotice(true);
+      setMessage("Challenge account opened. Your separate bankroll is ready.");
     });
   }
 
   function leaveChallenge() {
     startTransition(async () => {
-      setMessage("");
-      const response = await fetch(`/api/challenges/${slug}/leave`, {
-        method: "POST",
-      });
-
+      const response = await fetch(`/api/challenges/${slug}/leave`, { method: "POST" });
       if (!response.ok) {
         const data = (await response.json()) as { error?: string };
         setMessage(data.error ?? "Unable to leave challenge.");
         return;
       }
-
       setSnapshot({
         ...snapshot,
         account: null,
-        globalLeaderboard: snapshot.globalLeaderboard.filter(
-          (entry) => !entry.isCurrentUser
-        ),
         friendsLeaderboard: [],
+        globalLeaderboard: snapshot.globalLeaderboard.filter((entry) => !entry.isCurrentUser),
         holdings: [],
+        progressEvents: [],
         trades: [],
       });
-      setShowJoinNotice(false);
       setMessage("Challenge account closed.");
     });
   }
@@ -165,7 +141,6 @@ export default function ChallengeDetail({
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
-
       if (response.ok) {
         setFriendQuery("");
         setFriendResults([]);
@@ -174,333 +149,222 @@ export default function ChallengeDetail({
     });
   }
 
-  function respondToFriend(friendshipId: number, status: "accepted" | "declined") {
-    startTransition(async () => {
-      const response = await fetch("/api/friends/respond", {
-        body: JSON.stringify({ friendshipId, status }),
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-      });
-
-      if (response.ok) {
-        setSnapshot({
-          ...snapshot,
-          pendingFriendRequests: snapshot.pendingFriendRequests.filter(
-            (request) => request.id !== friendshipId
-          ),
-        });
-      }
-    });
-  }
-
   return (
-    <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <section>
-        <section className="border-b border-white/10 pb-8">
-          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="mb-3 text-xs font-black uppercase tracking-[0.16em] text-[#8fc8dd]">
-                {challenge?.kind === "competition"
-                  ? `${challenge.scope === "campus" ? "Campus private" : "Global"} live competition`
-                  : "Badge goal"}
-              </p>
-              <h2 className="max-w-3xl text-5xl font-semibold tracking-tight text-[#1D8B6B] sm:text-6xl">
-                {challenge?.title}
-              </h2>
-              <p className="mt-4 max-w-2xl text-lg font-semibold leading-7 text-zinc-400">
-                {challenge?.description}
-              </p>
-              {snapshot.completed ? (
-                <p className="mt-4 w-fit rounded-full bg-emerald-300/10 px-4 py-2 text-sm font-black text-emerald-300">
-                  Completed - badge unlocked
+    <div className="mt-7 grid gap-10 pb-20 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="min-w-0 space-y-7">
+        <section>
+          <div className="flex flex-wrap items-start justify-between gap-5">
+            <div className="flex min-w-0 gap-4">
+              <ChallengeIcon className="mt-1 h-12 w-12 shrink-0" subject={challenge ?? {}} />
+              <div>
+                <p className="max-w-2xl text-sm font-medium leading-6 text-zinc-400">
+                  {challenge?.description}
                 </p>
-              ) : snapshot.progress ? (
-                <p className="mt-4 text-sm font-bold text-zinc-300">
-                  Progress: {snapshot.progress}
-                </p>
-              ) : null}
+              </div>
             </div>
-            <div className="flex flex-wrap gap-3">
-              {!account ? (
+            <div className="flex gap-2">
+              {account ? (
+                <>
+                  <Link className="rounded-lg bg-[#5EE9B4] px-4 py-2.5 text-sm font-semibold text-[#0B1426]" href={tradeHref}>
+                    Trade now
+                  </Link>
+                  <button
+                    className="rounded-lg border border-white/10 px-4 py-2.5 text-sm text-zinc-300 hover:border-white/20"
+                    onClick={() => setShowLeaveWarning(true)}
+                    type="button"
+                  >
+                    Leave
+                  </button>
+                </>
+              ) : (
                 <button
-                  className="rounded-full bg-emerald-300 px-5 py-3 text-sm font-black text-black transition hover:bg-emerald-200 disabled:opacity-50"
+                  className="rounded-lg bg-[#5EE9B4] px-5 py-2.5 text-sm font-semibold text-[#0B1426] disabled:opacity-50"
                   disabled={isPending}
                   onClick={joinChallenge}
                   type="button"
                 >
-                  Join challenge
-                </button>
-              ) : (
-                <button
-                  className="rounded-full bg-white/[0.08] px-5 py-3 text-sm font-black text-zinc-200 transition hover:bg-white/[0.12] disabled:opacity-50"
-                  disabled={isPending}
-                  onClick={() => setShowLeaveWarning(true)}
-                  type="button"
-                >
-                  Leave challenge
+                  Enter challenge
                 </button>
               )}
             </div>
           </div>
-
-          {showJoinNotice ? (
-            <div className="mt-5 flex max-w-xl flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.06] p-4">
-              <p className="text-sm font-black text-zinc-100">
-                Challenge Account opened
-              </p>
-              <Link
-                className="rounded-full bg-emerald-300 px-6 py-3 text-sm font-black text-black transition hover:bg-emerald-200"
-                href={tradeHref}
-              >
-                Get trading
-              </Link>
-            </div>
-          ) : message ? (
-            <p className="mt-5 max-w-xl rounded-xl border border-white/10 bg-black/20 p-3 text-sm font-bold text-zinc-200">
+          {message ? (
+            <p className="mt-4 rounded-lg border border-[#5EE9B4]/20 bg-[#5EE9B4]/[0.05] px-4 py-3 text-xs text-zinc-300">
               {message}
             </p>
           ) : null}
         </section>
 
-        <section className="py-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        <section>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h3 className="text-2xl font-bold">Challenge account</h3>
+            <span className="text-xs text-zinc-500">
+              {snapshot.round ? `Ends ${new Date(snapshot.round.ends_at).toLocaleDateString()}` : "Dedicated paper ledger"}
+            </span>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-x-8 gap-y-6 md:grid-cols-3">
+            <Metric label="Current equity" value={money(equity)} strong />
+            <Metric label="Cash" value={money(cash)} />
+            <Metric label="Holdings" value={money(holdingsValue)} />
+            <Metric label="Unrealized P/L" tone={unrealized >= 0 ? "up" : "down"} value={money(unrealized)} />
+            <Metric label="Realized target" value={target ? money(target) : "Ranked score"} />
+            <Metric label="Remaining objective" value={target ? money(remaining) : "Climb board"} />
+          </div>
+        </section>
+
+        <section>
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-2xl font-bold">Challenge progress</h2>
-              <p className="mt-2 text-sm font-semibold text-zinc-500">
-                {challenge?.kind === "competition"
-                  ? `Only realized sales count toward rank. ${
-                      snapshot.round
-                        ? `Round ends ${new Date(snapshot.round.ends_at).toLocaleString()}.`
-                        : ""
-                    }`
-                  : "Your restricted bankroll, marked against this challenge only."}
+              <h3 className="text-2xl font-bold">Progression</h3>
+              <p className="mt-1 text-xs text-zinc-500">
+                {snapshot.completed ? "Complete. Reward collected." : snapshot.progress ?? "Place eligible trades to begin."}
               </p>
             </div>
-            {account ? (
+            <span className="text-xl font-semibold text-[#5EE9B4]">
+              {snapshot.completed ? "100%" : `${Math.round(progressPercent)}%`}
+            </span>
+          </div>
+          <div className="mt-4 h-1.5 rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-[#5EE9B4]" style={{ width: `${snapshot.completed ? 100 : progressPercent}%` }} />
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Tag>{money(startingCash)} bankroll</Tag>
+            <Tag>Market orders only</Tag>
+            <Tag>Separate account</Tag>
+            {challenge?.allowed_symbols?.slice(0, 5).map((symbol) => <Tag key={symbol}>{symbol}</Tag>)}
+            {(challenge?.allowed_symbols?.length ?? 0) > 5 ? <Tag>+{(challenge?.allowed_symbols?.length ?? 0) - 5}</Tag> : null}
+          </div>
+        </section>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Ledger title="Open positions">
+            {snapshot.holdings.length ? snapshot.holdings.map((holding) => (
               <Link
-                className="rounded-full bg-emerald-300 px-6 py-3 text-sm font-black text-black transition hover:bg-emerald-200"
-                href={tradeHref}
+                className="flex justify-between py-3 text-sm"
+                href={`/trade/${holding.symbol}?challenge=${encodeURIComponent(slug)}`}
+                key={holding.id}
               >
-                Get trading
+                <span>
+                  <span className="font-semibold">{holding.symbol}</span>
+                  <span className="ml-2 text-xs text-zinc-500">{Number(holding.quantity ?? 0).toLocaleString()} sh</span>
+                </span>
+                <span>{money(Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0))}</span>
               </Link>
-            ) : null}
-          </div>
-          <div className="mt-6 border-y border-white/10 py-6">
-            <div className="flex flex-wrap items-end justify-between gap-5">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
-                  Current equity
-                </p>
-                <p className="mt-2 text-5xl font-semibold tracking-tight text-[#1D8B6B]">
-                  {formatCurrency(totalValue)}
-                </p>
+            )) : <Empty text="No open positions in this ledger." />}
+          </Ledger>
+          <Ledger title="Recent trades">
+            {snapshot.trades.length ? snapshot.trades.slice(0, 6).map((trade) => (
+              <div className="flex justify-between py-3 text-sm" key={trade.id}>
+                <span>
+                  <span className="font-semibold">{trade.side === "sell" ? "Sold" : "Bought"} {trade.symbol}</span>
+                  <span className="ml-2 text-xs text-zinc-500">{Number(trade.quantity ?? 0).toLocaleString()} sh</span>
+                </span>
+                <span className={trade.side === "sell" ? "text-[#5EE9B4]" : ""}>
+                  {money(Number(trade.total_amount ?? 0))}
+                </span>
               </div>
-              <p
-                className={`text-xl font-black ${
-                  gainLoss >= 0 ? "text-emerald-300" : "text-red-300"
-                }`}
-              >
-                {formatCurrency(gainLoss)}{" "}
-                {formatPercent(startingCash > 0 ? (gainLoss / startingCash) * 100 : 0)}
-              </p>
-            </div>
-            <div className="mt-6 h-3 bg-white/10">
-              <div
-                className="h-full bg-[#579EBF]"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <div className="mt-5 grid gap-6 sm:grid-cols-3">
-              <Metric label="Cash" value={formatCurrency(cashBalance)} />
-              <Metric label="Securities" value={formatCurrency(holdingsValue)} />
-              <Metric label="Starting stack" value={formatCurrency(startingCash)} />
-            </div>
+            )) : <Empty text="Trades will form your timeline here." />}
+          </Ledger>
+        </div>
+
+        <section>
+          <h3 className="text-2xl font-bold">Progress timeline</h3>
+          <div className="mt-4 space-y-1">
+            {snapshot.progressEvents.length ? snapshot.progressEvents.slice(0, 5).map((event) => (
+              <div className="flex items-center justify-between py-3 text-xs" key={event.id}>
+                <span className="flex items-center gap-3 text-zinc-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#5EE9B4]" />
+                  {event.event_type === "joined"
+                    ? "Challenge entered"
+                    : event.event_type === "completed"
+                      ? "Objective completed"
+                      : "Trade recorded"}
+                </span>
+                <span className="text-zinc-500">
+                  {Math.round(Number(event.progress_percent ?? 0))}% / {money(Number(event.equity ?? 0))}
+                </span>
+              </div>
+            )) : <Empty text="Enter the challenge to start a progression timeline." />}
           </div>
         </section>
 
-        <section className="py-8">
-          <h2 className="text-2xl font-bold">Restrictions</h2>
-          <div className="mt-5 grid gap-6 md:grid-cols-3">
-            <Restriction title="Separate cash" value={formatCurrency(startingCash)} />
-            <Restriction title="Scoped trades" value="Challenge ledger only" />
-            <Restriction title="Market orders" value="Live quote execution" />
-          </div>
-          {challenge?.allowed_symbols?.length ? (
-            <p className="mt-5 text-sm font-semibold text-zinc-400">
-              Allowed symbols: {challenge.allowed_symbols.join(", ")}
-            </p>
-          ) : null}
-        </section>
-
-        <section className="py-8">
-          <h2 className="text-2xl font-bold">Challenge holdings</h2>
-          <div className="mt-5 space-y-3">
-            {snapshot.holdings.length ? (
-              snapshot.holdings.map((holding) => {
-                const value =
-                  Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0);
-                const symbol = holding.symbol?.toUpperCase() || "";
-
-                return (
-                  <Link
-                    className="flex items-center justify-between gap-4 py-3 transition hover:bg-white/[0.03]"
-                    href={`/trade/${holding.symbol}?challenge=${encodeURIComponent(slug)}`}
-                    key={holding.id}
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-white">
-                        <span className="text-xs font-black text-black">
-                          {(symbol || "?").slice(0, 2)}
-                        </span>
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block font-semibold">{symbol || "Unknown"}</span>
-                        <span className="block truncate text-xs text-zinc-500">
-                          {holding.company_name || "No company name"}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="text-right">
-                      <span className="block font-semibold">
-                        {formatCurrency(value)}
-                      </span>
-                      <span
-                        className={`block text-xs ${
-                          Number(holding.daily_change_percent ?? 0) >= 0
-                            ? "text-emerald-300"
-                            : "text-red-300"
-                        }`}
-                      >
-                        {formatPercent(Number(holding.daily_change_percent ?? 0))}
-                      </span>
-                    </span>
-                  </Link>
-                );
-              })
-            ) : (
-              <p className="py-8 text-sm font-semibold text-zinc-500">
-                Once you join, use the normal trade page in challenge mode to
-                build positions here.
-              </p>
-            )}
+        <section>
+          <h3 className="text-2xl font-bold">Completion rewards</h3>
+          <div className="mt-4 flex items-center justify-between gap-4 py-2">
+            <div className="flex items-center gap-3">
+              <ChallengeIcon icon="medal" />
+              <div>
+                <p className="text-sm font-semibold">{challenge?.title} medal</p>
+                <p className="text-xs text-zinc-500">Permanent collectible badge</p>
+              </div>
+            </div>
+            <span className={`text-xs font-semibold ${snapshot.completed ? "text-[#5EE9B4]" : "text-zinc-500"}`}>
+              {snapshot.completed ? "Collected" : "Locked"}
+            </span>
           </div>
         </section>
-      </section>
+      </div>
 
       <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
-        <Leaderboard
-          title={challenge?.scope === "campus" ? "Campus leaderboard" : "Global leaderboard"}
-          entries={snapshot.globalLeaderboard}
-        />
-        <Leaderboard title="Friends leaderboard" entries={snapshot.friendsLeaderboard} />
-
-        <section>
-          <h2 className="text-lg font-bold">Friends</h2>
+        <Panel title="Rank movement">
+          <p className="text-3xl font-semibold text-[#5EE9B4]">{ownRank ? `#${ownRank}` : "--"}</p>
+          <p className="mt-1 text-xs text-zinc-500">{account ? "Current board position" : "Join to earn a rank"}</p>
+        </Panel>
+        <Panel title="Leaderboard">
+          {snapshot.globalLeaderboard.slice(0, 5).map((entry) => (
+            <div className="flex justify-between py-2 text-xs" key={entry.rank}>
+              <span className={entry.isCurrentUser ? "text-[#5EE9B4]" : "text-zinc-300"}>#{entry.rank} {entry.displayName}</span>
+              <span className="text-zinc-500">{money(entry.totalEquity)}</span>
+            </div>
+          ))}
+          {!snapshot.globalLeaderboard.length ? <Empty text="No ranked accounts yet." /> : null}
+        </Panel>
+        <Panel title="Friend comparison">
+          {bestFriend ? (
+            <div className="text-xs">
+              <p className="text-zinc-300">{bestFriend.displayName}</p>
+              <p className="mt-2 text-zinc-500">
+                {money(Math.abs(equity - bestFriend.totalEquity))} {equity >= bestFriend.totalEquity ? "ahead" : "behind"}
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs leading-5 text-zinc-500">Add a friend below to compare performance in this challenge.</p>
+          )}
           <input
-            className="mt-4 w-full border-b border-white/20 bg-transparent py-3 text-sm font-bold outline-none transition placeholder:text-zinc-600 focus:border-emerald-300"
+            className="mt-4 w-full border-b border-white/20 bg-transparent py-3 text-sm font-bold outline-none transition placeholder:text-zinc-600 focus:border-[#5EE9B4]"
             onChange={(event) => setFriendQuery(event.target.value)}
-            placeholder="Search traders by name or email"
+            placeholder="Find a trader"
             value={friendQuery}
           />
-          <div className="mt-4 space-y-3">
-            {friendResults.map((profile) => (
-              <button
-                className="flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition hover:bg-white/[0.08]"
-                key={profile.auth_user_id}
-                onClick={() =>
-                  profile.auth_user_id ? requestFriend(profile.auth_user_id) : undefined
-                }
-                type="button"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-black">
-                    {displayName(profile)}
-                  </span>
-                  <span className="block truncate text-xs font-semibold text-zinc-500">
-                    {profile.email}
-                  </span>
-                </span>
-                <span className="text-xs font-black text-emerald-300">Add</span>
-              </button>
-            ))}
-            {snapshot.pendingFriendRequests.map((request) => (
-              <div className="rounded-xl p-3" key={request.id}>
-                <p className="text-sm font-black">Pending friend request</p>
-                <div className="mt-3 flex gap-2">
-                  <button
-                    className="rounded-full bg-emerald-300 px-3 py-1.5 text-xs font-black text-black"
-                    onClick={() => respondToFriend(request.id, "accepted")}
-                    type="button"
-                  >
-                    Accept
-                  </button>
-                  <button
-                    className="rounded-full bg-white/[0.08] px-3 py-1.5 text-xs font-black text-zinc-300"
-                    onClick={() => respondToFriend(request.id, "declined")}
-                    type="button"
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <h2 className="text-lg font-bold">Recent challenge trades</h2>
-          <div className="mt-4 space-y-4">
-            {snapshot.trades.length ? (
-              snapshot.trades.slice(0, 6).map((trade) => (
-                <div className="flex justify-between gap-4" key={trade.id}>
-                  <span>
-                    <span className="block text-sm font-black">
-                      {trade.side === "sell" ? "Sold" : "Bought"} {trade.symbol}
-                    </span>
-                    <span className="text-xs font-semibold text-zinc-500">
-                      {Number(trade.quantity ?? 0).toLocaleString()} shares
-                    </span>
-                  </span>
-                  <span className="text-right text-sm font-black">
-                    {formatCurrency(Number(trade.total_amount ?? 0))}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <p className="text-sm font-semibold text-zinc-500">
-                Trades stay scoped to this challenge.
-              </p>
-            )}
-          </div>
-        </section>
+          {friendResults.slice(0, 3).map((profile) => (
+            <button
+              className="mt-2 flex w-full justify-between py-2 text-xs text-zinc-300 hover:text-[#5EE9B4]"
+              key={profile.auth_user_id}
+              onClick={() => profile.auth_user_id && requestFriend(profile.auth_user_id)}
+              type="button"
+            >
+              {displayName(profile)} <span>Add</span>
+            </button>
+          ))}
+        </Panel>
       </aside>
 
       {showLeaveWarning ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-5">
-          <section className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111a2d] p-6 shadow-2xl">
-            <h2 className="text-2xl font-black">Leave challenge?</h2>
-            <p className="mt-3 text-sm font-semibold leading-6 text-zinc-400">
-              Leaving removes your current challenge account, holdings, and
-              scoped trade history. Any badge already earned stays unlocked.
+          <section className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0B1426] p-6">
+            <h2 className="text-xl font-semibold">Leave challenge?</h2>
+            <p className="mt-3 text-sm leading-6 text-zinc-400">
+              Your scoped balance, holdings, and timeline will be reset. Earned rewards remain.
             </p>
-            <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <div className="mt-6 flex justify-end gap-3">
+              <button className="rounded-lg border border-white/10 px-4 py-2 text-sm" onClick={() => setShowLeaveWarning(false)} type="button">Cancel</button>
               <button
-                className="rounded-full bg-white/[0.08] px-5 py-3 text-sm font-black text-zinc-200 transition hover:bg-white/[0.12]"
-                onClick={() => setShowLeaveWarning(false)}
-                type="button"
-              >
-                Keep challenge
-              </button>
-              <button
-                className="rounded-full bg-red-300 px-5 py-3 text-sm font-black text-black transition hover:bg-red-200 disabled:opacity-50"
+                className="rounded-lg border border-red-300/40 px-4 py-2 text-sm text-red-300"
                 disabled={isPending}
-                onClick={() => {
-                  setShowLeaveWarning(false);
-                  leaveChallenge();
-                }}
+                onClick={() => { setShowLeaveWarning(false); leaveChallenge(); }}
                 type="button"
               >
-                Leave and reset
+                Leave
               </button>
             </div>
           </section>
@@ -510,80 +374,39 @@ export default function ChallengeDetail({
   );
 }
 
-function Metric({
-  label,
-  tone,
-  value,
-}: {
-  label: string;
-  tone?: "up" | "down";
-  value: string;
-}) {
+function Metric({ label, strong, tone, value }: { label: string; strong?: boolean; tone?: "up" | "down"; value: string }) {
   return (
-    <div>
-      <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
-        {label}
-      </p>
-      <p
-        className={`mt-2 text-2xl font-black ${
-          tone === "up" ? "text-emerald-300" : tone === "down" ? "text-red-300" : ""
-        }`}
-      >
+    <div className="min-h-24 p-4">
+      <p className="text-xs font-semibold text-zinc-500">{label}</p>
+      <p className={`mt-2 font-semibold ${strong ? "text-xl" : "text-base"} ${tone === "up" ? "text-[#5EE9B4]" : tone === "down" ? "text-red-300" : ""}`}>
         {value}
       </p>
     </div>
   );
 }
 
-function Restriction({ title, value }: { title: string; value: string }) {
+function Tag({ children }: { children: ReactNode }) {
+  return <span className="rounded-full border border-white/10 px-2.5 py-1.5 text-[11px] text-zinc-400">{children}</span>;
+}
+
+function Ledger({ children, title }: { children: ReactNode; title: string }) {
   return (
-    <div>
-      <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
-        {title}
-      </p>
-      <p className="mt-2 text-lg font-black">{value}</p>
-    </div>
+    <section>
+      <h3 className="text-2xl font-bold">{title}</h3>
+      <div className="mt-4">{children}</div>
+    </section>
   );
 }
 
-function Leaderboard({
-  entries,
-  title,
-}: {
-  entries: ChallengeLeaderboardEntry[];
-  title: string;
-}) {
+function Panel({ children, title }: { children: ReactNode; title: string }) {
   return (
     <section>
-      <h2 className="text-lg font-bold">{title}</h2>
-      <div className="mt-4 space-y-4">
-        {entries.length ? (
-          entries.slice(0, 6).map((entry) => (
-            <div className="flex items-center justify-between gap-4" key={entry.rank}>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-black">
-                  #{entry.rank} {entry.displayName}
-                </span>
-                <span
-                  className={`mt-1 block text-xs font-bold ${
-                    entry.gainLoss >= 0 ? "text-emerald-300" : "text-red-300"
-                  }`}
-                >
-                  {formatCurrency(entry.gainLoss)}{" "}
-                  {formatPercent(entry.gainLossPercent)}
-                </span>
-              </span>
-              <span className="shrink-0 text-sm font-black">
-                {formatCurrency(entry.totalEquity)}
-              </span>
-            </div>
-          ))
-        ) : (
-          <p className="text-sm font-semibold text-zinc-500">
-            No entries yet.
-          </p>
-        )}
-      </div>
+      <h3 className="mb-4 text-lg font-bold">{title}</h3>
+      {children}
     </section>
   );
+}
+
+function Empty({ text }: { text: string }) {
+  return <p className="py-3 text-xs text-zinc-500">{text}</p>;
 }

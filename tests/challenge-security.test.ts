@@ -28,3 +28,25 @@ test("settlement route requires the configured bearer secret", async () => {
   assert.match(source, /presented !== secret/);
   assert.match(source, /Unauthorized settlement request/);
 });
+
+test("challenge progression migration makes orders atomic and caches private ranks", async () => {
+  const sql = await readFile(
+    new URL(
+      "../supabase/migrations/20260526030000_challenge_progression_platform.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+
+  assert.match(sql, /create table if not exists public\.challenge_progress/);
+  assert.match(sql, /create table if not exists public\.challenge_progress_events/);
+  assert.match(sql, /create table if not exists public\.challenge_leaderboard_cache/);
+  assert.match(sql, /create table if not exists public\.challenge_categories/);
+  assert.match(sql, /create table if not exists public\.challenge_category_assignments/);
+  assert.match(sql, /create or replace function public\.execute_challenge_market_trade/);
+  assert.match(sql, /for update/);
+  assert.match(sql, /revoke all on function public\.refresh_challenge_leaderboard_cache/);
+  assert.match(sql, /revoke all on function public\.execute_challenge_market_trade/);
+  assert.match(sql, /grant execute on function public\.execute_challenge_market_trade[\s\S]*to service_role/);
+  assert.match(sql, /create policy "users read own cached ranks"/);
+});

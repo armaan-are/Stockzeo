@@ -9,6 +9,7 @@ import type {
   ChallengeDefinition,
   ChallengeHolding,
   ChallengeLeaderboardEntry,
+  ChallengeProgressEvent,
   ChallengeRound,
   ChallengeTrade,
   FriendProfile,
@@ -16,7 +17,7 @@ import type {
 } from "./types";
 
 const definitionSelect =
-  "id,slug,title,subtitle,description,starting_cash,starts_at,ends_at,is_active,created_at,kind,scope,cadence,scoring_mode,rules,allowed_symbols,achievement_slug";
+  "id,slug,title,subtitle,description,starting_cash,starts_at,ends_at,is_active,created_at,kind,scope,cadence,scoring_mode,rules,allowed_symbols,achievement_slug,category,difficulty,featured,icon_key,objective_amount,sort_order";
 const accountSelect =
   "id,challenge_id,round_id,user_id,cash_balance,starting_cash,total_value,realized_gain_loss,unrealized_gain_loss,created_at,updated_at";
 const holdingSelect =
@@ -34,9 +35,18 @@ export type ChallengeSnapshot = {
   globalLeaderboard: ChallengeLeaderboardEntry[];
   holdings: ChallengeHolding[];
   pendingFriendRequests: Friendship[];
+  progressEvents: ChallengeProgressEvent[];
   progress: string | null;
   round: ChallengeRound | null;
   trades: ChallengeTrade[];
+};
+
+type CachedLeaderboardEntry = {
+  gain_loss: number | null;
+  gain_loss_percent: number | null;
+  rank: number;
+  total_equity: number | null;
+  user_id: string;
 };
 
 export function formatDisplayName(profile?: FriendProfile) {
@@ -181,6 +191,15 @@ export async function getChallengeSnapshot({
   leaderboardQuery = round
     ? leaderboardQuery.eq("round_id", round.id)
     : leaderboardQuery.is("round_id", null);
+  let cachedLeaderboardQuery = service
+    .from("challenge_leaderboard_cache")
+    .select("user_id,rank,total_equity,gain_loss,gain_loss_percent")
+    .eq("challenge_id", challenge.id)
+    .order("rank", { ascending: true })
+    .limit(25);
+  cachedLeaderboardQuery = round
+    ? cachedLeaderboardQuery.eq("round_id", round.id)
+    : cachedLeaderboardQuery.is("round_id", null);
   const [accountResult, friendshipsResult, completionResult] = await Promise.all([
     ownAccountQuery.maybeSingle(),
     session
@@ -209,9 +228,10 @@ export async function getChallengeSnapshot({
   let account = accountResult.data as ChallengeAccount | null;
   let holdings: ChallengeHolding[] = [];
   let trades: ChallengeTrade[] = [];
+  let progressEvents: ChallengeProgressEvent[] = [];
 
   if (account) {
-    const [holdingsResult, tradesResult] = await Promise.all([
+    const [holdingsResult, tradesResult, eventsResult] = await Promise.all([
       service.from("challenge_holdings").select(holdingSelect).eq("challenge_account_id", account.id),
       service
         .from("challenge_trades")
@@ -219,37 +239,61 @@ export async function getChallengeSnapshot({
         .eq("challenge_account_id", account.id)
         .order("created_at", { ascending: false })
         .limit(challenge.kind === "goal" ? 250 : 50),
+      service
+        .from("challenge_progress_events")
+        .select("id,event_type,progress_percent,equity,created_at")
+        .eq("challenge_account_id", account.id)
+        .order("created_at", { ascending: false })
+        .limit(12),
     ]);
 
-    if (holdingsResult.error || tradesResult.error) {
-      throw new Error(holdingsResult.error?.message || tradesResult.error?.message);
+    if (holdingsResult.error || tradesResult.error || eventsResult.error) {
+      throw new Error(
+        holdingsResult.error?.message ||
+          tradesResult.error?.message ||
+          eventsResult.error?.message
+      );
     }
 
     holdings = (holdingsResult.data ?? []) as ChallengeHolding[];
     trades = (tradesResult.data ?? []) as ChallengeTrade[];
+    progressEvents = (eventsResult.data ?? []) as ChallengeProgressEvent[];
     const refreshed = await refreshChallengeAccount({ account, holdings, service });
     account = refreshed.account;
     holdings = refreshed.holdings;
   }
 
-  const leaderboardResult = await leaderboardQuery;
+  const [leaderboardResult, cachedLeaderboardResult] = await Promise.all([
+    leaderboardQuery,
+    cachedLeaderboardQuery,
+  ]);
 
-  if (leaderboardResult.error) {
-    throw new Error(leaderboardResult.error.message);
+  if (leaderboardResult.error || cachedLeaderboardResult.error) {
+    throw new Error(leaderboardResult.error?.message || cachedLeaderboardResult.error?.message);
   }
 
   const leaderboardAccounts = (leaderboardResult.data ?? []) as ChallengeAccount[];
+  const cachedEntries = (cachedLeaderboardResult.data ?? []) as CachedLeaderboardEntry[];
   const friendships = (friendshipsResult.data ?? []) as Friendship[];
   const friendIds = getAcceptedFriendIds(friendships, userId);
   const profileIds = Array.from(
     new Set(
-      leaderboardAccounts
+      (cachedEntries.length ? cachedEntries : leaderboardAccounts)
         .map((entry) => entry.user_id)
         .filter((id): id is string => Boolean(id))
     )
   );
   const profiles = await getProfiles(service, profileIds);
-  const rankedLeaderboard = buildLeaderboard(leaderboardAccounts, profiles, challenge, round);
+  const rankedLeaderboard = cachedEntries.length
+    ? cachedEntries.map((entry) => ({
+        displayName: formatDisplayName(profiles.get(entry.user_id)),
+        gainLoss: Number(entry.gain_loss ?? 0),
+        gainLossPercent: Number(entry.gain_loss_percent ?? 0),
+        rank: entry.rank,
+        totalEquity: Number(entry.total_equity ?? 0),
+        userId: entry.user_id,
+      }))
+    : buildLeaderboard(leaderboardAccounts, profiles, challenge, round);
   const goalProgress =
     challenge.kind === "goal" && account
       ? evaluateGoalRule(
@@ -279,6 +323,7 @@ export async function getChallengeSnapshot({
       (friendship) =>
         friendship.status === "pending" && friendship.addressee_id === userId
     ),
+    progressEvents,
     progress: goalProgress?.description ?? null,
     round,
     trades,
@@ -310,18 +355,47 @@ export async function joinChallenge({
     return;
   }
 
-  const { error } = await service.from("challenge_accounts").insert({
-    challenge_id: challenge.id,
-    cash_balance: startingCash,
-    round_id: round?.id ?? null,
-    starting_cash: startingCash,
-    total_value: startingCash,
-    user_id: userId,
-  });
+  const { data: account, error } = await service
+    .from("challenge_accounts")
+    .insert({
+      challenge_id: challenge.id,
+      cash_balance: startingCash,
+      round_id: round?.id ?? null,
+      starting_cash: startingCash,
+      total_value: startingCash,
+      user_id: userId,
+    })
+    .select("id")
+    .single();
 
   if (error) {
     throw new Error(error.message);
   }
+
+  const targetValue = Number(
+    challenge.objective_amount ??
+      ((challenge.rules?.minProfit as number | undefined) ?? 0)
+  );
+  const { error: progressError } = await service.from("challenge_progress").insert({
+    challenge_account_id: account.id,
+    challenge_id: challenge.id,
+    round_id: round?.id ?? null,
+    target_value: targetValue || null,
+    user_id: userId,
+  });
+  if (progressError) throw new Error(progressError.message);
+  await service.from("challenge_progress_events").insert({
+    challenge_account_id: account.id,
+    challenge_id: challenge.id,
+    equity: startingCash,
+    event_type: "joined",
+    progress_percent: 0,
+    user_id: userId,
+  });
+  await service.rpc("refresh_challenge_leaderboard_cache", {
+    p_challenge_id: challenge.id,
+    p_round_id: round?.id ?? null,
+  });
 }
 
 export async function executeChallengeTrade({
@@ -423,68 +497,28 @@ export async function executeChallengeTrade({
     throw new Error("This challenge account does not own enough shares.");
   }
 
-  if (side === "buy") {
-    await upsertChallengeHolding({
-      account,
-      dailyChangePercent: quote.changePercent,
-      existingHolding,
-      price,
-      profileName: profileResult.profile?.name,
-      quantity: tradeQuantity,
-      service,
-      symbol,
-      userId,
-    });
-  } else {
-    await reduceChallengeHolding({
-      dailyChangePercent: quote.changePercent,
-      existingHolding,
-      price,
-      quantity: tradeQuantity,
-      service,
-    });
-  }
-
-  const realizedDelta =
-    side === "sell"
-      ? toMoney(
-          (price - Number(existingHolding?.average_cost ?? price)) * tradeQuantity
-        )
-      : 0;
-  const updatedCash =
-    side === "buy" ? toMoney(cashBalance - totalAmount) : toMoney(cashBalance + totalAmount);
-  const { error: tradeError } = await service.from("challenge_trades").insert({
-    challenge_account_id: account.id,
-    challenge_id: challenge.id,
-    is_system_liquidation: isSystemLiquidation,
-    price,
-    quantity: tradeQuantity,
-    realized_gain_loss: realizedDelta,
-    round_id: round?.id ?? null,
-    side,
-    symbol,
-    total_amount: totalAmount,
-    user_id: userId,
+  const { error: tradeError } = await service.rpc("execute_challenge_market_trade", {
+    p_account_id: account.id,
+    p_challenge_id: challenge.id,
+    p_company_name: profileResult.profile?.name ?? symbol,
+    p_daily_change_percent: Number(quote.changePercent.toFixed(4)),
+    p_is_system_liquidation: isSystemLiquidation,
+    p_price: price,
+    p_quantity: tradeQuantity,
+    p_round_id: round?.id ?? null,
+    p_side: side,
+    p_symbol: symbol,
+    p_total_amount: totalAmount,
+    p_user_id: userId,
   });
 
-  if (tradeError) {
-    throw new Error(tradeError.message);
-  }
-
-  await recalculateChallengeAccount({
-    account: {
-      ...account,
-      cash_balance: updatedCash,
-      realized_gain_loss: toMoney(Number(account.realized_gain_loss ?? 0) + realizedDelta),
-    },
-    service,
-  });
+  if (tradeError) throw new Error(tradeError.message);
 
   if (side === "sell" && challenge.kind === "goal") {
     await evaluateAndAwardGoal({ account, challenge, service, userId });
   }
 
-  return { price, quantity: tradeQuantity, realizedGainLoss: realizedDelta, side, symbol, totalAmount };
+  return { price, quantity: tradeQuantity, side, symbol, totalAmount };
 }
 
 export async function settleChallengeAccount({
@@ -533,9 +567,10 @@ async function evaluateAndAwardGoal({
   service: SupabaseClient;
   userId: string;
 }) {
-  const [tradesResult, holdingsResult] = await Promise.all([
+  const [tradesResult, holdingsResult, accountResult] = await Promise.all([
     service.from("challenge_trades").select(tradeSelect).eq("challenge_account_id", account.id),
     service.from("challenge_holdings").select("id").eq("challenge_account_id", account.id),
+    service.from("challenge_accounts").select("total_value").eq("id", account.id).single(),
   ]);
   const progress = evaluateGoalRule(
     (challenge.rules ?? {}) as GoalRule,
@@ -547,10 +582,28 @@ async function evaluateAndAwardGoal({
     return;
   }
 
-  await service.from("challenge_completions").upsert(
-    { challenge_id: challenge.id, user_id: userId },
-    { onConflict: "challenge_id,user_id", ignoreDuplicates: true }
-  );
+  if (accountResult.error) throw new Error(accountResult.error.message);
+  const { data: completionRows, error: completionError } = await service
+    .from("challenge_completions")
+    .upsert(
+      { challenge_id: challenge.id, user_id: userId },
+      { onConflict: "challenge_id,user_id", ignoreDuplicates: true }
+    )
+    .select("id");
+  if (completionError) throw new Error(completionError.message);
+  if (!completionRows?.length) return;
+  await service
+    .from("challenge_progress")
+    .update({ progress_percent: 100, status: "complete", updated_at: new Date().toISOString() })
+    .eq("challenge_account_id", account.id);
+  await service.from("challenge_progress_events").insert({
+    challenge_account_id: account.id,
+    challenge_id: challenge.id,
+    equity: Number(accountResult.data?.total_value ?? account.starting_cash ?? 0),
+    event_type: "completed",
+    progress_percent: 100,
+    user_id: userId,
+  });
 
   if (challenge.achievement_slug) {
     await awardAchievement(service, userId, challenge.achievement_slug);
@@ -658,91 +711,6 @@ async function recalculateChallengeAccount({
   }
 
   return data as ChallengeAccount;
-}
-
-async function upsertChallengeHolding({
-  account,
-  dailyChangePercent,
-  existingHolding,
-  price,
-  profileName,
-  quantity,
-  service,
-  symbol,
-  userId,
-}: {
-  account: ChallengeAccount;
-  dailyChangePercent: number;
-  existingHolding?: ChallengeHolding;
-  price: number;
-  profileName?: string;
-  quantity: number;
-  service: SupabaseClient;
-  symbol: string;
-  userId: string;
-}) {
-  if (existingHolding) {
-    const oldQuantity = Number(existingHolding.quantity ?? 0);
-    const newQuantity = oldQuantity + quantity;
-    const averageCost = toPrice(
-      (oldQuantity * Number(existingHolding.average_cost ?? price) + quantity * price) /
-        newQuantity
-    );
-    const { error } = await service
-      .from("challenge_holdings")
-      .update({
-        average_cost: averageCost,
-        current_price: price,
-        daily_change_percent: Number(dailyChangePercent.toFixed(4)),
-        quantity: newQuantity,
-      })
-      .eq("id", existingHolding.id);
-    if (error) throw new Error(error.message);
-    return;
-  }
-
-  const { error } = await service.from("challenge_holdings").insert({
-    average_cost: price,
-    challenge_account_id: account.id,
-    challenge_id: account.challenge_id,
-    company_name: profileName || symbol,
-    current_price: price,
-    daily_change_percent: Number(dailyChangePercent.toFixed(4)),
-    quantity,
-    symbol,
-    user_id: userId,
-  });
-  if (error) throw new Error(error.message);
-}
-
-async function reduceChallengeHolding({
-  dailyChangePercent,
-  existingHolding,
-  price,
-  quantity,
-  service,
-}: {
-  dailyChangePercent: number;
-  existingHolding?: ChallengeHolding;
-  price: number;
-  quantity: number;
-  service: SupabaseClient;
-}) {
-  if (!existingHolding) throw new Error("No challenge holding exists for this symbol.");
-  const remaining = Number(existingHolding.quantity ?? 0) - quantity;
-  const operation =
-    remaining <= 0
-      ? service.from("challenge_holdings").delete().eq("id", existingHolding.id)
-      : service
-          .from("challenge_holdings")
-          .update({
-            current_price: price,
-            daily_change_percent: Number(dailyChangePercent.toFixed(4)),
-            quantity: remaining,
-          })
-          .eq("id", existingHolding.id);
-  const { error } = await operation;
-  if (error) throw new Error(error.message);
 }
 
 async function getProfiles(service: SupabaseClient, userIds: string[]) {

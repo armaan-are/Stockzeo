@@ -77,6 +77,10 @@ export default async function ChallengeDetailPage({
     : { data: null, error: "" };
   const snapshot = snapshotResult.data;
   const setupError = challengeResult.error || snapshotResult.error;
+  const challengeTitle = challenge?.title ?? "Challenge";
+  const pageTitle = /challenge$/i.test(challengeTitle)
+    ? challengeTitle
+    : `${challengeTitle} Challenge`;
 
   return (
     <main className="min-h-screen bg-[#0B1426] text-white font-bold">
@@ -88,18 +92,22 @@ export default async function ChallengeDetailPage({
             <div>
               <nav
                 aria-label="Breadcrumb"
-                className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-zinc-500"
+                className="flex items-center gap-2 text-xs font-bold text-zinc-500"
               >
-                <Link className="hover:text-emerald-300" href="/dashboard">
+                <Link className="hover:text-[#5EE9B4]" href="/dashboard">
                   Dashboard
                 </Link>
                 <span>/</span>
-                <Link className="hover:text-emerald-300" href="/challenges">
+                <Link className="hover:text-[#5EE9B4]" href="/challenges">
                   Challenges
                 </Link>
+                <span>/</span>
+                <span className="text-zinc-300">
+                  {pageTitle}
+                </span>
               </nav>
               <h1 className="mt-2 text-5xl font-semibold tracking-tight sm:text-6xl">
-                Challenge
+                {pageTitle}
               </h1>
             </div>
             <form action={logout}>

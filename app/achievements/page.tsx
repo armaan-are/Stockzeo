@@ -1,5 +1,6 @@
 import { logout } from "@/app/auth/actions";
 import AppSidebar from "@/components/app-sidebar";
+import { ChallengeIcon, getAchievementIconKey } from "@/components/challenge-icon";
 import { AppContent } from "@/components/content-container";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -76,29 +77,32 @@ export default async function AchievementsPage() {
             </form>
           </header>
 
-          <section className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <section className="mt-10 border border-white/10">
             {achievements.map((achievement) => {
               const unlockedAt = unlocked.get(achievement.id);
 
               return (
                 <article
-                  className={`flex aspect-square flex-col justify-between rounded-[16px] border border-white/10 bg-white/[0.05] p-5 ${
+                  className={`grid gap-4 border-b border-white/[0.07] p-4 last:border-b-0 sm:grid-cols-[40px_minmax(190px,1fr)_minmax(180px,1.4fr)_110px] sm:items-center ${
                     unlockedAt ? "" : "opacity-60"
                   }`}
                   key={achievement.id}
                 >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#579EBF] text-sm font-black text-black">
-                    {achievement.icon || "SZ"}
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-black leading-tight">
+                  <ChallengeIcon
+                    className="h-9 w-9"
+                    icon={getAchievementIconKey(achievement.icon, achievement.slug)}
+                  />
+                  <div className="min-w-0">
+                    <h2 className="truncate text-sm font-semibold">
                       {achievement.name || "Achievement"}
                     </h2>
-                    <p className="mt-3 line-clamp-3 text-sm font-semibold leading-6 text-zinc-400">
+                  </div>
+                  <div>
+                    <p className="line-clamp-2 text-xs font-medium leading-5 text-zinc-400">
                       {achievement.description || "Complete more account activity to unlock this."}
                     </p>
                   </div>
-                  <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-300">
+                  <p className="text-right text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5EE9B4]">
                     {unlockedAt
                       ? `Unlocked ${new Date(unlockedAt).toLocaleDateString()}`
                       : "Locked"}

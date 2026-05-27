@@ -141,7 +141,15 @@ Server behavior:
 
 ## Database Notes
 
-The current MVP uses the required tables from `AGENTS.md`. For production-grade concurrency, move trade execution into a Postgres RPC transaction that locks the user's `portfolios` and `holdings` rows before validation and writes.
+The standard portfolio MVP uses the required tables from `AGENTS.md`. Challenge
+orders are separately executed by the server-only
+`execute_challenge_market_trade` Postgres RPC installed in
+`20260526030000_challenge_progression_platform.sql`; it locks the challenge
+account and atomically writes its holding, trade, progress, and rank-cache
+state.
+
+The standard portfolio order path should receive the same RPC treatment before
+paper balances are used in a high-concurrency deployment.
 
 Recommended index for cleaner holding lookups:
 

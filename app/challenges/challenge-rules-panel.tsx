@@ -85,7 +85,7 @@ export default function ChallengeRulesPanel() {
           ))}
         </div>
         <button
-          className="mt-6 flex items-center gap-3 text-sm font-bold text-emerald-400 transition hover:text-emerald-300"
+          className="mt-6 flex items-center gap-3 text-sm font-bold text-[#5EE9B4] transition hover:text-[#5EE9B4]/80"
           onClick={() => setIsOpen(true)}
           type="button"
         >
@@ -145,7 +145,7 @@ export default function ChallengeRulesPanel() {
               ))}
             </div>
             <button
-              className="mt-7 w-full rounded-lg bg-emerald-400 px-4 py-3 text-sm font-bold text-[#071625] transition hover:bg-emerald-300"
+              className="mt-7 w-full rounded-lg bg-[#5EE9B4] px-4 py-3 text-sm font-bold text-[#071625] transition hover:bg-[#5EE9B4]/85"
               onClick={() => setIsOpen(false)}
               type="button"
             >

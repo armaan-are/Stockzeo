@@ -5,6 +5,7 @@ import CashOutButton from "@/components/cash-out-button";
 import { ContentContainer } from "@/components/content-container";
 import DashboardMoversCard from "@/components/dashboard-movers-card";
 import DashboardPerformanceRefresh from "@/components/dashboard-performance-refresh";
+import { ChallengeIcon, getAchievementIconKey } from "@/components/challenge-icon";
 import OnboardingModal from "@/components/onboarding-modal";
 import PerformanceChart from "@/components/performance-chart";
 import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
@@ -64,11 +65,35 @@ type AchievementDefinition = {
   icon: string | null;
   id: number;
   name: string | null;
+  slug: string | null;
 };
 
 type UserAchievement = {
   achievement_id: number | null;
   achieved_at: string | null;
+};
+
+type DashboardChallenge = {
+  id: number;
+  cash_balance: number | null;
+  challenge_id: number | null;
+  realized_gain_loss: number | null;
+  starting_cash: number | null;
+  total_value: number | null;
+};
+
+type DashboardChallengeDefinition = {
+  id: number;
+  icon_key: string | null;
+  objective_amount: number | null;
+  rules: Record<string, unknown> | null;
+  slug: string | null;
+  title: string | null;
+};
+
+type DashboardChallengeRank = {
+  challenge_id: number;
+  rank: number;
 };
 
 function formatCurrency(value: number) {
@@ -405,6 +430,9 @@ export default async function DashboardPage({
     chartTradesResult,
     achievementsResult,
     userAchievementsResult,
+    challengeAccountsResult,
+    challengeDefinitionsResult,
+    challengeRanksResult,
   ] = await Promise.all([
     supabase
       .from("users")
@@ -438,12 +466,26 @@ export default async function DashboardPage({
       .order("created_at", { ascending: true }),
     supabase
       .from("achievements")
-      .select("id,name,description,icon,display_order")
+      .select("id,slug,name,description,icon,display_order")
       .order("display_order", { ascending: true })
       .limit(4),
     supabase
       .from("user_achievements")
       .select("achievement_id,achieved_at")
+      .eq("user_id", user.id),
+    supabase
+      .from("challenge_accounts")
+      .select("id,challenge_id,cash_balance,starting_cash,total_value,realized_gain_loss")
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false })
+      .limit(3),
+    supabase
+      .from("challenge_definitions")
+      .select("id,slug,title,icon_key,objective_amount,rules")
+      .eq("is_active", true),
+    supabase
+      .from("challenge_leaderboard_cache")
+      .select("challenge_id,rank")
       .eq("user_id", user.id),
   ]);
 
@@ -456,6 +498,17 @@ export default async function DashboardPage({
     []) as AchievementDefinition[];
   const userAchievements = (userAchievementsResult.data ??
     []) as UserAchievement[];
+  const dashboardChallenges = (challengeAccountsResult.data ?? []) as DashboardChallenge[];
+  const challengeDefinitions = new Map(
+    ((challengeDefinitionsResult.data ?? []) as DashboardChallengeDefinition[]).map(
+      (challenge) => [challenge.id, challenge]
+    )
+  );
+  const challengeRanks = new Map(
+    ((challengeRanksResult.data ?? []) as DashboardChallengeRank[]).map(
+      (entry) => [entry.challenge_id, entry.rank]
+    )
+  );
   const hasSetupErrors = [
     profileResult.error,
     portfolioResult.error,
@@ -464,6 +517,9 @@ export default async function DashboardPage({
     chartTradesResult.error,
     achievementsResult.error,
     userAchievementsResult.error,
+    challengeAccountsResult.error,
+    challengeDefinitionsResult.error,
+    challengeRanksResult.error,
   ].some(Boolean);
 
   if (!hasSetupErrors) {
@@ -539,6 +595,9 @@ export default async function DashboardPage({
     chartTradesResult.error?.message,
     achievementsResult.error?.message,
     userAchievementsResult.error?.message,
+    challengeAccountsResult.error?.message,
+    challengeDefinitionsResult.error?.message,
+    challengeRanksResult.error?.message,
   ].filter(Boolean);
 
   return (
@@ -600,9 +659,9 @@ export default async function DashboardPage({
                   ariaLabel="Portfolio balance chart"
                   className="mt-4 h-[315px] overflow-hidden border-y border-white/10 bg-black/10"
                   compressTime
-                  fillColor="#22c55e"
+                  fillColor="#5EE9B4"
                   gradientId="dashboardPerformanceFill"
-                  lineColor="#22c55e"
+                  lineColor="#5EE9B4"
                   points={chartPoints.map((point) => ({
                     timestamp: point.timestamp,
                     value: point.total_value,
@@ -621,14 +680,14 @@ export default async function DashboardPage({
                 <h2 className="text-2xl font-bold">Securities Balance</h2>
                 <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="mt-2 text-5xl font-semibold tracking-tight text-[#22c55d8a] sm:text-6xl">
+                    <p className="mt-2 text-5xl font-semibold tracking-tight text-[#5EE9B4]/60 sm:text-6xl">
                       {formatCurrency(portfolioBalance)}
                     </p>
                   </div>
                   <div
                     className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold ${
                       dailyChangeAmount >= 0
-                        ? "bg-emerald-400/10 text-emerald-300"
+                        ? "bg-[#5EE9B4]/10 text-[#5EE9B4]"
                         : "bg-red-400/10 text-red-300"
                     }`}
                   >
@@ -784,7 +843,7 @@ export default async function DashboardPage({
                               <p
                                 className={`text-xs ${
                                   Number(holding.daily_change_percent ?? 0) >= 0
-                                    ? "text-emerald-300"
+                                    ? "text-[#5EE9B4]"
                                     : "text-red-300"
                                 }`}
                               >
@@ -833,7 +892,7 @@ export default async function DashboardPage({
                               <p
                                 className={`font-semibold ${
                                   trade.side === "sell"
-                                    ? "text-emerald-300"
+                                    ? "text-[#5EE9B4]"
                                     : "text-zinc-200"
                                 }`}
                               >
@@ -855,6 +914,86 @@ export default async function DashboardPage({
                       </p>
                     )}
                   </div>
+                </div>
+              </section>
+
+              <section className="py-8">
+                <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
+                  <div>
+                    <h2 className="text-xl font-semibold">Challenges</h2>
+                    <p className="mt-1 text-xs font-medium text-zinc-500">
+                      Active mission balances and rank progression
+                    </p>
+                  </div>
+                  <Link className="text-xs font-semibold text-[#5EE9B4]" href="/challenges">
+                    Browse missions -&gt;
+                  </Link>
+                </div>
+                <div className="divide-y divide-white/[0.07]">
+                  {dashboardChallenges.length ? (
+                    dashboardChallenges.map((account) => {
+                      const definition = challengeDefinitions.get(
+                        Number(account.challenge_id)
+                      );
+                      if (!definition?.slug) return null;
+                      const target = Number(
+                        definition.objective_amount ??
+                          (definition.rules?.minProfit as number | undefined) ??
+                          0
+                      );
+                      const realized = Number(account.realized_gain_loss ?? 0);
+                      const progress =
+                        target > 0
+                          ? Math.min(100, Math.max(0, (realized / target) * 100))
+                          : 0;
+
+                      return (
+                        <article
+                          className="grid gap-4 py-4 sm:grid-cols-[minmax(190px,1fr)_132px_100px_88px] sm:items-center"
+                          key={account.id}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <ChallengeIcon subject={definition} />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold">
+                                {definition.title ?? "Challenge"}
+                              </p>
+                              <p className="text-xs text-zinc-500">
+                                {formatCurrency(Number(account.total_value ?? account.starting_cash ?? 0))} equity
+                              </p>
+                            </div>
+                          </div>
+                          <div>
+                            <div className="flex justify-between text-[11px] text-zinc-500">
+                              <span>Progress</span>
+                              <span>{Math.round(progress)}%</span>
+                            </div>
+                            <div className="mt-2 h-1 bg-white/10">
+                              <div className="h-full bg-[#5EE9B4]" style={{ width: `${progress}%` }} />
+                            </div>
+                          </div>
+                          <p className="text-xs font-semibold text-[#5EE9B4]">
+                            {challengeRanks.get(Number(account.challenge_id))
+                              ? `#${challengeRanks.get(Number(account.challenge_id))} rank`
+                              : "Active"}
+                          </p>
+                          <Link
+                            className="border border-[#5EE9B4]/40 px-3 py-2 text-center text-xs text-[#5EE9B4] hover:bg-[#5EE9B4]/10"
+                            href={`/challenges/${definition.slug}`}
+                          >
+                            Resume
+                          </Link>
+                        </article>
+                      );
+                    })
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-4 py-5 text-sm text-zinc-500">
+                      <p>Enter a mission to track a separate challenge bankroll here.</p>
+                      <Link className="text-[#5EE9B4]" href="/challenges">
+                        Find a challenge
+                      </Link>
+                    </div>
+                  )}
                 </div>
               </section>
             </section>
@@ -893,7 +1032,20 @@ export default async function DashboardPage({
               <DashboardMoversCard movers={dashboardMovers} />
 
               <section>
-                <h2 className="text-lg font-semibold">Achievements</h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-semibold">Collectibles</h2>
+                  <span className="text-xs text-[#5EE9B4]">
+                    {unlockedAchievements.size}/{achievements.length}
+                  </span>
+                </div>
+                <div className="mt-4 h-1 bg-white/10">
+                  <div
+                    className="h-full bg-[#5EE9B4]"
+                    style={{
+                      width: `${(unlockedAchievements.size / Math.max(achievements.length, 1)) * 100}%`,
+                    }}
+                  />
+                </div>
                 <div className="mt-4 space-y-3">
                   {achievements.length ? (
                     achievements.slice(0, 3).map((achievement) => {
@@ -903,15 +1055,15 @@ export default async function DashboardPage({
 
                       return (
                         <article
-                          className={`rounded-xl p-3 ${
+                          className={`border border-white/[0.06] p-3 ${
                             unlockedAt ? "" : "opacity-60"
                           }`}
                           key={achievement.id}
                         >
                           <div className="flex items-center gap-3">
-                            <span className="text-xl">
-                              {achievement.icon || "*"}
-                            </span>
+                            <ChallengeIcon
+                              icon={getAchievementIconKey(achievement.icon, achievement.slug)}
+                            />
                             <span>
                               <span className="block text-sm font-semibold">
                                 {achievement.name || "Achievement"}
@@ -919,7 +1071,7 @@ export default async function DashboardPage({
                               <span className="text-xs text-zinc-500">
                                 {unlockedAt
                                   ? new Date(unlockedAt).toLocaleDateString()
-                                  : achievement.description || "Locked"}
+                                  : "Progress toward next unlock"}
                               </span>
                             </span>
                           </div>

@@ -62,7 +62,7 @@ export default function ChallengeSearchBar({
   return (
     <div className={`relative max-w-3xl ${className}`.trim()}>
       <input
-        className="w-full border-b border-white/20 bg-transparent px-0 py-4 text-xl font-bold outline-none transition placeholder:text-zinc-600 focus:border-emerald-300"
+        className="w-full border-b border-white/20 bg-transparent px-0 py-4 text-xl font-bold outline-none transition placeholder:text-zinc-600 focus:border-[#5EE9B4]"
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search challenges"
         value={query}
@@ -85,7 +85,7 @@ export default function ChallengeSearchBar({
                     : challenge.subtitle || challenge.description || "Goal challenge"}
                 </span>
               </span>
-              <span className="shrink-0 text-xs font-bold text-emerald-300">
+              <span className="shrink-0 text-xs font-bold text-[#5EE9B4]">
                 {formatCurrency(Number(challenge.starting_cash ?? 100))}
               </span>
             </Link>
