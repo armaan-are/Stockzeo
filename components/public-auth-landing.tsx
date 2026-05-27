@@ -16,24 +16,6 @@ const initialState = {
   message: "",
 };
 
-const howItWorksSteps = [
-  {
-    step: "1",
-    title: "Create portfolio",
-    body: "Start with virtual cash and a clean dashboard for your first trades.",
-  },
-  {
-    step: "2",
-    title: "Trade with live market data",
-    body: "Search tickers, preview orders, and practice market buys or sells.",
-  },
-  {
-    step: "3",
-    title: "Compete and climb rankings",
-    body: "Join campus challenges, track rank movement, and keep a streak alive.",
-  },
-];
-
 function cn(...values: Array<string | false | null | undefined>) {
   return values.filter(Boolean).join(" ");
 }
@@ -329,11 +311,11 @@ export default function PublicAuthLanding({
 
       <p className="mt-5 text-sm font-semibold leading-6 text-white/54">
         By continuing, you agree to the{" "}
-        <Link className="font-extrabold text-white" href="/terms">
+        <Link className="font-extrabold text-white" href="/support/trust/terms-of-use">
           Terms
         </Link>{" "}
         and{" "}
-        <Link className="font-extrabold text-white" href="/privacy">
+        <Link className="font-extrabold text-white" href="/support/trust/privacy-policy">
           Privacy Policy
         </Link>
         .

@@ -34,7 +34,7 @@ export default function PublicAuthWithSidebar({
                 <Link className="transition hover:text-white" href="/support">
                   Support
                 </Link>
-                <Link className="transition hover:text-white" href="/privacy">
+                <Link className="transition hover:text-white" href="/support/trust/privacy-policy">
                   Privacy
                 </Link>
               </nav>

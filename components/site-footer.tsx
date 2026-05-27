@@ -43,7 +43,7 @@ export default function SiteFooter() {
               <Link className="block transition hover:text-white" href="/support">
                 Help center
               </Link>
-              <Link className="block transition hover:text-white" href="/disclaimer">
+              <Link className="block transition hover:text-white" href="/support/trading/market-data">
                 Market data disclaimer
               </Link>
             </div>
@@ -54,8 +54,13 @@ export default function SiteFooter() {
               Legal
             </p>
             <div className="mt-4 space-y-2 text-sm font-semibold text-zinc-400">
+              <Link className="block transition hover:text-white" href="/support/trust/privacy-policy">
+                Privacy Policy
+              </Link>
+              <Link className="block transition hover:text-white" href="/support/trust/terms-of-use">
+                Terms of Use
+              </Link>
               <p>Paper trading only. No live brokerage execution.</p>
-              <p>Market data may be delayed, cached, or provider-limited.</p>
               <p>Copyright {new Date().getFullYear()} StockZeo.</p>
             </div>
           </div>

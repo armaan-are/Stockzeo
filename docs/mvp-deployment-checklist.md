@@ -46,7 +46,5 @@
 
 ## Support Docs
 
-- From `support-docs/`, install dependencies.
-- Run `npm run build`.
-- Deploy Docusaurus independently for MVP.
-- Update the main app `/support` page or hosting config with the deployed docs URL.
+- Confirm `/support` and several linked articles render from the main app.
+- Support content is included in the main app build; no separate docs deployment or docs URL is required.

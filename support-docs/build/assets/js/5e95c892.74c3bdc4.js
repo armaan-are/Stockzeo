@@ -1,1 +1,0 @@
-"use strict";(self.webpackChunkstockzeo_support_docs=self.webpackChunkstockzeo_support_docs||[]).push([[647],{7121(s,e,r){r.r(e),r.d(e,{default:()=>d});r(6540);var c=r(4164),o=r(7559),t=r(5500),u=r(2831),p=r(1656),a=r(4848);function d(s){return(0,a.jsx)(t.e3,{className:(0,c.A)(o.G.wrapper.docsPages),children:(0,a.jsx)(p.A,{children:(0,u.v)(s.route.routes)})})}}}]);
