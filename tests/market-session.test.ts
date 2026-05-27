@@ -33,7 +33,7 @@ test("does not truncate market data while the regular session is open", () => {
   assert.equal(getLatestRegularMarketTimestamp(duringSession), duringSession);
 });
 
-test("explains weekend and holiday flat portions in a visible chart window", () => {
+test("explains omitted weekend and holiday portions in a visible chart window", () => {
   const notice = getMarketClosureNotice(
     Date.parse("2026-05-22T12:00:00Z"),
     Date.parse("2026-05-26T14:00:00Z")
@@ -41,7 +41,7 @@ test("explains weekend and holiday flat portions in a visible chart window", () 
 
   assert.equal(
     notice,
-    "Markets are closed during weekends and Memorial Day. Closed periods are shown as a flat line."
+    "Markets are closed during weekends and Memorial Day. Closed periods are omitted from this chart."
   );
 });
 

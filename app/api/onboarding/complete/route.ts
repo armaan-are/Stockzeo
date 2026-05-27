@@ -43,7 +43,7 @@ export async function POST(request: Request) {
         requestedStartingCash > 1000)
     ) {
       throw new Error(
-        "Start with $1,000 for now. You can add more virtual cash later from the homepage."
+        "Start with $1,000 for now. You can add more virtual cash later."
       );
     }
 

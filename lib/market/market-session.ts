@@ -116,7 +116,7 @@ export function getMarketClosureNotice(fromTimestamp: number, toTimestamp: numbe
     return null;
   }
 
-  return `Markets are closed during ${formatList(closures)}. Closed periods are shown as a flat line.`;
+  return `Markets are closed during ${formatList(closures)}. Closed periods are omitted from this chart.`;
 }
 
 function getMarketClockParts(timestamp: number): MarketDateParts {

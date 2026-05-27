@@ -11,10 +11,7 @@ import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
 import StockSearchBar from "@/components/stock-search-bar";
 import { getCandles, getCompanyProfile, type CandlePoint } from "@/lib/market/finnhub";
 import { getDailyMarketSnapshot } from "@/lib/market/daily-snapshot";
-import {
-  getMarketClosureNotice,
-  getMarketSessionStatus,
-} from "@/lib/market/market-session";
+import { getMarketClosureNotice } from "@/lib/market/market-session";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
 import Image from "next/image";
@@ -39,17 +36,6 @@ type Portfolio = {
   starting_balance: number | null;
   total_value: number | null;
   unrealized_gain_loss: number | null;
-};
-
-type PortfolioHistoryPoint = {
-  cash_balance: number | null;
-  recorded_on: string | null;
-  total_value: number | null;
-};
-
-type ChartPoint = {
-  timestamp: number;
-  total_value: number;
 };
 
 type Holding = {
@@ -124,7 +110,6 @@ function toDashboardMoney(value: number) {
 }
 
 type HistoryRange = "1d" | "5d" | "1w" | "1m" | "3m" | "1y" | "all" | "custom";
-type MarketHistoryRange = "1d" | "5d" | "1w" | "1m" | "3m" | "1y";
 
 const historyRanges: { label: string; value: HistoryRange }[] = [
   { label: "1D", value: "1d" },
@@ -137,141 +122,59 @@ const historyRanges: { label: string; value: HistoryRange }[] = [
   { label: "Custom", value: "custom" },
 ];
 
-function getHistoryStartDate(range: HistoryRange) {
-  const date = new Date();
-
-  if (range === "1d") {
-    date.setDate(date.getDate() - 1);
-  }
-
-  if (range === "5d") {
-    date.setDate(date.getDate() - 5);
-  }
-
-  if (range === "1w") {
-    date.setDate(date.getDate() - 7);
-  }
-
-  if (range === "1m") {
-    date.setMonth(date.getMonth() - 1);
-  }
-
-  if (range === "3m") {
-    date.setMonth(date.getMonth() - 3);
-  }
-
-  if (range === "1y") {
-    date.setFullYear(date.getFullYear() - 1);
-  }
-
-  if (range === "all" || range === "custom") {
-    return null;
-  }
-
-  return date.toISOString().slice(0, 10);
-}
-
-function buildChartPoints({
-  currentPortfolioBalance,
-  historyStartDate,
-  portfolioHistory,
-  trades,
-}: {
-  currentPortfolioBalance: number;
-  historyStartDate: string | null;
-  portfolioHistory: PortfolioHistoryPoint[];
-  trades: Trade[];
-}) {
-  const events: ChartPoint[] = [];
-
-  portfolioHistory.forEach((point) => {
-    if (!point.recorded_on) {
-      return;
-    }
-
-    events.push({
-      timestamp: new Date(`${point.recorded_on}T23:59:00`).getTime(),
-      total_value: Number(point.total_value ?? 0),
-    });
-  });
-
-  let runningPortfolioValue = 0;
-  const sortedTrades = [...trades].sort((left, right) =>
-    (left.created_at ?? "").localeCompare(right.created_at ?? "")
-  );
-
-  sortedTrades.forEach((trade) => {
-    if (!trade.created_at) {
-      return;
-    }
-
-    const amount = Number(trade.total_amount ?? 0);
-
-    if (trade.side === "buy") {
-      runningPortfolioValue += amount;
-    } else if (trade.side === "sell") {
-      runningPortfolioValue = Math.max(0, runningPortfolioValue - amount);
-    }
-
-    events.push({
-      timestamp: new Date(trade.created_at).getTime(),
-      total_value: toDashboardMoney(runningPortfolioValue),
-    });
-  });
-
-  events.sort((left, right) => left.timestamp - right.timestamp);
-
-  const filteredPoints = historyStartDate
-    ? events.filter(
-        (point) => point.timestamp >= new Date(`${historyStartDate}T00:00:00`).getTime()
-      )
-    : events;
-
-  const anchorPoint =
-    historyStartDate && events.length
-      ? [...events]
-          .reverse()
-          .find(
-            (point) =>
-              point.timestamp < new Date(`${historyStartDate}T00:00:00`).getTime()
-          )
-      : null;
-
-  const points = [
-    ...(anchorPoint ? [anchorPoint] : []),
-    ...filteredPoints,
-  ];
-
-  const nowPoint = {
-    timestamp: Date.now(),
-    total_value: currentPortfolioBalance,
-  };
-
-  const chartPoints = points.length ? points : [nowPoint];
-  const lastPoint = chartPoints.at(-1);
-
-  if (!lastPoint || lastPoint.total_value !== currentPortfolioBalance) {
-    chartPoints.push(nowPoint);
-  }
-
-  return chartPoints;
-}
-
-function isMarketHistoryRange(range: HistoryRange): range is MarketHistoryRange {
-  return !["all", "custom"].includes(range);
-}
-
-function getMarketHistoryDays(range: MarketHistoryRange) {
+function getMarketHistoryDays(range: HistoryRange) {
   if (range === "1d") return 1;
   if (range === "5d") return 5;
   if (range === "1w") return 7;
   if (range === "1m") return 30;
   if (range === "3m") return 90;
-  return 365;
+  if (range === "1y") return 365;
+  return null;
 }
 
-function getMarketHistoryHours(range: MarketHistoryRange) {
-  return getMarketHistoryDays(range) * 24;
+function getRequestedMarketHours(range: HistoryRange) {
+  const days = getMarketHistoryDays(range);
+
+  return days === null ? null : days * 24;
+}
+
+function getCandleInterval(range: HistoryRange) {
+  if (["1d", "5d", "1w"].includes(range)) {
+    return "1h" as const;
+  }
+
+  return ["1m", "3m", "1y"].includes(range) ? ("1d" as const) : undefined;
+}
+
+function getCandleWeightHours(range: HistoryRange) {
+  return getCandleInterval(range) === "1h" ? 1 : 6.5;
+}
+
+function getMarketFetchDays({
+  nowTimestamp,
+  range,
+  trades,
+}: {
+  nowTimestamp: number;
+  range: HistoryRange;
+  trades: Trade[];
+}) {
+  const requestedHours = getRequestedMarketHours(range);
+
+  if (requestedHours !== null) {
+    return Math.ceil((requestedHours / 6.5) * (7 / 5)) + 14;
+  }
+
+  const earliestTradeTimestamp = trades.reduce((earliest, trade) => {
+    const timestamp = trade.created_at ? new Date(trade.created_at).getTime() : NaN;
+
+    return Number.isFinite(timestamp) ? Math.min(earliest, timestamp) : earliest;
+  }, nowTimestamp);
+
+  return Math.max(
+    1,
+    Math.ceil((nowTimestamp - earliestTradeTimestamp) / (24 * 60 * 60 * 1000)) + 7
+  );
 }
 
 function getTradeSymbol(trade: Trade) {
@@ -331,21 +234,18 @@ function findPriceAtTimestamp(
 }
 
 async function buildMarketChartPoints({
-  currentPortfolioBalance,
   holdings,
-  marketIsOpen,
   nowTimestamp,
   range,
   trades,
 }: {
-  currentPortfolioBalance: number;
   holdings: Holding[];
-  marketIsOpen: boolean;
   nowTimestamp: number;
-  range: MarketHistoryRange;
+  range: HistoryRange;
   trades: Trade[];
 }) {
-  const cutoffTimestamp = nowTimestamp - getMarketHistoryHours(range) * 60 * 60 * 1000;
+  const fetchDays = getMarketFetchDays({ nowTimestamp, range, trades });
+  const fetchStartTimestamp = nowTimestamp - fetchDays * 24 * 60 * 60 * 1000;
   const holdingsBySymbol = new Map(
     holdings.flatMap((holding) => {
       const symbol = getHoldingSymbol(holding);
@@ -356,15 +256,21 @@ async function buildMarketChartPoints({
   const symbols = Array.from(
     new Set([
       ...holdingsBySymbol.keys(),
-      ...trades.map(getTradeSymbol).filter(Boolean),
+      ...trades
+        .filter((trade) => {
+          const timestamp = trade.created_at
+            ? new Date(trade.created_at).getTime()
+            : NaN;
+
+          return Number.isFinite(timestamp) && timestamp >= fetchStartTimestamp;
+        })
+        .map(getTradeSymbol)
+        .filter(Boolean),
     ])
   );
 
   if (!symbols.length) {
-    return [
-      { timestamp: cutoffTimestamp, total_value: currentPortfolioBalance },
-      { timestamp: nowTimestamp, total_value: currentPortfolioBalance },
-    ];
+    return [];
   }
 
   const candleResults = await Promise.allSettled(
@@ -372,8 +278,9 @@ async function buildMarketChartPoints({
       async (symbol) =>
         [
           symbol,
-          await getCandles(symbol, getMarketHistoryDays(range), {
-            trailingHours: getMarketHistoryHours(range),
+          await getCandles(symbol, fetchDays, {
+            interval: getCandleInterval(range),
+            trailingHours: fetchDays * 24,
           }),
         ] as const
     )
@@ -389,7 +296,7 @@ async function buildMarketChartPoints({
     new Set(
       Array.from(candlesBySymbol.values()).flatMap((candles) =>
         candles
-          .filter((candle) => candle.time * 1000 >= cutoffTimestamp)
+          .filter((candle) => candle.time * 1000 >= fetchStartTimestamp)
           .map((candle) => candle.time * 1000)
       )
     )
@@ -397,6 +304,7 @@ async function buildMarketChartPoints({
 
   const chartPoints = timestamps.flatMap((timestamp) => {
     let totalValue = 0;
+    let ownsSecurity = false;
 
     for (const symbol of symbols) {
       const holding = holdingsBySymbol.get(symbol);
@@ -411,6 +319,7 @@ async function buildMarketChartPoints({
         continue;
       }
 
+      ownsSecurity = true;
       const price = findPriceAtTimestamp(candlesBySymbol.get(symbol) ?? [], timestamp);
 
       if (price === null) {
@@ -420,25 +329,19 @@ async function buildMarketChartPoints({
       totalValue += quantity * price;
     }
 
-    return [{ timestamp, total_value: toDashboardMoney(totalValue) }];
+    return ownsSecurity
+      ? [{ timestamp, total_value: toDashboardMoney(totalValue) }]
+      : [];
   });
-  if (!chartPoints.length) {
-    return marketIsOpen
-      ? [{ timestamp: nowTimestamp, total_value: currentPortfolioBalance }]
-      : [
-          { timestamp: cutoffTimestamp, total_value: currentPortfolioBalance },
-          { timestamp: nowTimestamp, total_value: currentPortfolioBalance },
-        ];
+  const requestedHours = getRequestedMarketHours(range);
+
+  if (requestedHours === null) {
+    return chartPoints;
   }
 
-  chartPoints.push({
-    timestamp: nowTimestamp,
-    total_value: marketIsOpen
-      ? currentPortfolioBalance
-      : chartPoints.at(-1)?.total_value ?? currentPortfolioBalance,
-  });
+  const pointCount = Math.ceil(requestedHours / getCandleWeightHours(range));
 
-  return chartPoints;
+  return chartPoints.slice(-pointCount);
 }
 
 export default async function DashboardPage({
@@ -492,30 +395,11 @@ export default async function DashboardPage({
   )
     ? (resolvedSearchParams?.range as HistoryRange)
     : "1d";
-  const historyStartDate = getHistoryStartDate(selectedRange);
   const nowTimestamp = new Date().getTime();
-  const marketSession = getMarketSessionStatus(nowTimestamp);
-  const marketTimeDomain = isMarketHistoryRange(selectedRange)
-    ? {
-        end: nowTimestamp,
-        start:
-          nowTimestamp -
-          getMarketHistoryHours(selectedRange) * 60 * 60 * 1000,
-      }
-    : undefined;
-  const marketClosureNotice = marketTimeDomain
-    ? getMarketClosureNotice(marketTimeDomain.start, marketTimeDomain.end)
-    : null;
-  const marketHistoryCutoff = isMarketHistoryRange(selectedRange)
-    ? new Date(
-        nowTimestamp - getMarketHistoryHours(selectedRange) * 60 * 60 * 1000
-      ).toISOString()
-    : null;
 
   const [
     profileResult,
     portfolioResult,
-    portfolioHistoryResult,
     holdingsListResult,
     tradesResult,
     chartTradesResult,
@@ -534,18 +418,6 @@ export default async function DashboardPage({
       )
       .eq("user_id", user.id)
       .maybeSingle(),
-    historyStartDate
-      ? supabase
-          .from("portfolio_history")
-          .select("recorded_on,total_value,cash_balance")
-          .eq("user_id", user.id)
-          .gte("recorded_on", historyStartDate)
-          .order("recorded_on", { ascending: true })
-      : supabase
-          .from("portfolio_history")
-          .select("recorded_on,total_value,cash_balance")
-          .eq("user_id", user.id)
-          .order("recorded_on", { ascending: true }),
     supabase
       .from("holdings")
       .select(
@@ -559,25 +431,11 @@ export default async function DashboardPage({
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(5),
-    marketHistoryCutoff
-      ? supabase
-          .from("trades")
-          .select("id,symbol,side,quantity,price,total_amount,created_at")
-          .eq("user_id", user.id)
-          .gte("created_at", marketHistoryCutoff)
-          .order("created_at", { ascending: true })
-      : historyStartDate
-      ? supabase
-          .from("trades")
-          .select("id,symbol,side,quantity,price,total_amount,created_at")
-          .eq("user_id", user.id)
-          .gte("created_at", `${historyStartDate}T00:00:00`)
-          .order("created_at", { ascending: true })
-      : supabase
-          .from("trades")
-          .select("id,symbol,side,quantity,price,total_amount,created_at")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: true }),
+    supabase
+      .from("trades")
+      .select("id,symbol,side,quantity,price,total_amount,created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true }),
     supabase
       .from("achievements")
       .select("id,name,description,icon,display_order")
@@ -591,8 +449,6 @@ export default async function DashboardPage({
 
   const profile = profileResult.data as UserProfile | null;
   let portfolio = portfolioResult.data as Portfolio | null;
-  const portfolioHistory = (portfolioHistoryResult.data ??
-    []) as PortfolioHistoryPoint[];
   let holdings = (holdingsListResult.data ?? []) as Holding[];
   const trades = (tradesResult.data ?? []) as Trade[];
   const chartTrades = (chartTradesResult.data ?? []) as Trade[];
@@ -603,7 +459,6 @@ export default async function DashboardPage({
   const hasSetupErrors = [
     profileResult.error,
     portfolioResult.error,
-    portfolioHistoryResult.error,
     holdingsListResult.error,
     tradesResult.error,
     chartTradesResult.error,
@@ -661,28 +516,24 @@ export default async function DashboardPage({
     (left, right) => getHoldingValue(right) - getHoldingValue(left)
   );
   const biggestHolding = sortedHoldings[0];
-  const chartPoints = isMarketHistoryRange(selectedRange)
-    ? await buildMarketChartPoints({
-        currentPortfolioBalance: portfolioBalance,
-        holdings,
-        marketIsOpen: marketSession.isOpen,
-        nowTimestamp,
-        range: selectedRange,
-        trades: chartTrades,
-      })
-    : buildChartPoints({
-        currentPortfolioBalance: portfolioBalance,
-        historyStartDate,
-        portfolioHistory,
-        trades: chartTrades,
-      });
+  const chartPoints = await buildMarketChartPoints({
+    holdings,
+    nowTimestamp,
+    range: selectedRange,
+    trades: chartTrades,
+  });
+  const chartFirstPoint = chartPoints[0];
+  const chartLastPoint = chartPoints.at(-1);
+  const marketClosureNotice =
+    chartFirstPoint && chartLastPoint
+      ? getMarketClosureNotice(chartFirstPoint.timestamp, chartLastPoint.timestamp)
+      : null;
   const firstName = profile?.["First Name"]?.trim();
   const shouldShowOnboarding = profile?.has_completed_onboarding === false;
   const greeting = getGreeting();
   const setupErrors = [
     profileResult.error?.message,
     portfolioResult.error?.message,
-    portfolioHistoryResult.error?.message,
     holdingsListResult.error?.message,
     tradesResult.error?.message,
     chartTradesResult.error?.message,
@@ -748,6 +599,7 @@ export default async function DashboardPage({
                 <PerformanceChart
                   ariaLabel="Portfolio balance chart"
                   className="mt-4 h-[315px] overflow-hidden border-y border-white/10 bg-black/10"
+                  compressTime
                   fillColor="#22c55e"
                   gradientId="dashboardPerformanceFill"
                   lineColor="#22c55e"
@@ -757,7 +609,6 @@ export default async function DashboardPage({
                   }))}
                   preserveAspectRatio="none"
                   range={selectedRange}
-                  timeDomain={marketTimeDomain}
                 />
                 {marketClosureNotice ? (
                   <p className="mt-3 text-xs font-medium text-zinc-400">
@@ -767,18 +618,7 @@ export default async function DashboardPage({
               </section>
 
               <section className="py-8">
-                <h2 className="flex items-center gap-3 text-2xl font-bold">
-                  <Image
-                    alt=""
-                    aria-hidden="true"
-                    className="h-8 w-8 [image-rendering:pixelated]"
-                    height={32}
-                    src="/icons/stockzeo-pixel/context-balance.png"
-                    unoptimized
-                    width={32}
-                  />
-                  Securities Balance
-                </h2>
+                <h2 className="text-2xl font-bold">Securities Balance</h2>
                 <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <p className="mt-2 text-5xl font-semibold tracking-tight text-[#22c55d8a] sm:text-6xl">
@@ -967,18 +807,7 @@ export default async function DashboardPage({
 
                 <div>
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="flex items-center gap-3 text-xl font-bold">
-                      <Image
-                        alt=""
-                        aria-hidden="true"
-                        className="h-8 w-8 [image-rendering:pixelated]"
-                        height={32}
-                        src="/icons/stockzeo-pixel/action-history.png"
-                        unoptimized
-                        width={32}
-                      />
-                      Recent activity
-                    </h2>
+                    <h2 className="text-xl font-bold">Recent activity</h2>
                     <p className="text-xs font-semibold text-[#579EBF]">
                       Latest trades
                     </p>

@@ -53,6 +53,8 @@ export type CandlePoint = {
   volume: number;
 };
 
+type CandleInterval = "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo";
+
 export type MarketNewsItem = {
   category: string;
   datetime: number;
@@ -353,13 +355,13 @@ export async function getCompanyProfile(symbol: string) {
 export async function getCandles(
   symbol: string,
   days = 90,
-  options: { to?: number; trailingHours?: number } = {}
+  options: { interval?: CandleInterval; to?: number; trailingHours?: number } = {}
 ) {
   const ticker = getTicker(symbol);
   const to = options.to ?? Math.floor(Date.now() / 1000);
   const trailingHours = options.trailingHours ?? days * 24;
   const from = to - trailingHours * 60 * 60;
-  const interval = getYahooInterval(days);
+  const interval = options.interval ?? getYahooInterval(days);
   const cacheScope = options.to
     ? `${trailingHours}h:${Math.floor(to / getCandleBucketSeconds(interval))}`
     : `${trailingHours}h:latest`;
@@ -416,7 +418,7 @@ async function fetchProviderCandles({
 }: {
   cacheScope: string;
   from: number;
-  interval: "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo";
+  interval: CandleInterval;
   symbol: string;
   to: number;
   ttlMs: number;
@@ -465,7 +467,7 @@ async function getYahooCandles(
   ticker: string,
   from: number,
   to: number,
-  interval: "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo",
+  interval: CandleInterval,
   cacheScope: string
 ) {
   const ttlMs = interval === "1m" ? 5 * 60 * 1000 : CANDLES_TTL_MS;
@@ -518,9 +520,7 @@ async function getYahooCandles(
     .filter((point): point is CandlePoint => point !== null);
 }
 
-function getYahooInterval(
-  days: number
-): "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo" {
+function getYahooInterval(days: number): CandleInterval {
   if (days <= 1) {
     return "1m";
   }
@@ -540,14 +540,12 @@ function getYahooInterval(
   return "1mo";
 }
 
-function getCandleBucketSeconds(
-  interval: "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo"
-) {
+function getCandleBucketSeconds(interval: CandleInterval) {
   return interval === "1m" ? 5 * 60 : 60 * 60;
 }
 
 function isStoredCandleInterval(
-  interval: "1m" | "5m" | "15m" | "1h" | "1d" | "1wk" | "1mo"
+  interval: CandleInterval
 ): interval is "1m" | "1h" | "1d" {
   return interval === "1m" || interval === "1h" || interval === "1d";
 }
