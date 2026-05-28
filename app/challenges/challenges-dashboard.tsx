@@ -65,6 +65,15 @@ function statusFor(challenge: ChallengeDefinition, account: ChallengeAccount | u
   return challenge.scope === "campus" ? "Locked" : "Open";
 }
 
+function formatLabel(value?: string | null) {
+  return value
+    ? value
+        .split("-")
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" ")
+    : "Beginner";
+}
+
 export default function ChallengesDashboard({
   accountsByChallengeId,
   achievements,
@@ -293,32 +302,49 @@ function ChallengeTile({
 }) {
   const stats = getStats(challenge, account);
   const status = statusFor(challenge, account, complete);
+  const progressLabel =
+    account || complete ? `${Math.round(complete ? 100 : stats.progress)}%` : status;
+  const categoryLabel = formatLabel(challenge.category);
+  const difficultyLabel = formatLabel(challenge.difficulty ?? "rookie");
   return (
     <Link
-      className="flex min-h-[152px] min-w-[216px] flex-col rounded-xl bg-white/[0.035] p-3.5 transition hover:bg-white/[0.065]"
+      className="flex min-h-[190px] min-w-[240px] flex-col rounded-[14px] border border-white/10 bg-[#111A2B] p-4 transition hover:border-white/20 hover:bg-[#151F33]"
       href={`/challenges/${challenge.slug}`}
     >
-      <div className="flex items-start justify-between">
-        <ChallengeIcon subject={challenge} />
+      <div className="flex items-start justify-between gap-4">
+        <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-[10px] bg-white/[0.06]">
+          <ChallengeIcon className="h-11 w-11" subject={challenge} />
+        </span>
         <span
-          className={`rounded-full px-2 py-1 text-[10px] font-semibold ${
+          className={`text-sm font-black ${
             status === "Active" || status === "Complete"
-              ? "bg-[#5EE9B4]/10 text-[#5EE9B4]"
-              : "bg-white/[0.05] text-zinc-500"
+              ? "text-[#5EE9B4]"
+              : status === "Locked"
+                ? "text-rose-300"
+                : "text-zinc-400"
           }`}
         >
-          {status}
+          {progressLabel}
         </span>
       </div>
-      <p className="mt-3 truncate text-sm font-semibold">{challenge.title}</p>
-      <p className="mt-1 truncate text-[11px] font-medium text-zinc-500">{challenge.subtitle}</p>
-      <div className="mt-auto flex items-end justify-between pt-3 text-xs">
-        <span className="font-semibold text-zinc-300">{formatCurrency(stats.bankroll)}</span>
-        <span className="text-zinc-500">
-          {challenge.difficulty ?? "rookie"}
-        </span>
+      <div className="mt-auto pt-5">
+        <p className="line-clamp-1 text-lg font-black tracking-tight">
+          {challenge.title}
+        </p>
+        <p className="mt-2 line-clamp-1 text-sm font-black text-zinc-500">
+          {challenge.subtitle}
+        </p>
+        <p className="mt-4 text-sm font-black text-zinc-200">
+          {categoryLabel}
+        </p>
+        <div className="mt-2 flex items-end justify-between gap-3">
+          <p className="text-lg font-black">{formatCurrency(stats.bankroll)}</p>
+          <p className="pb-0.5 text-[10px] font-black uppercase tracking-[0.16em] text-zinc-500">
+            {difficultyLabel}
+          </p>
+        </div>
       </div>
-      <div className="mt-2 h-1 rounded-full bg-white/10">
+      <div className="mt-3 h-1 rounded-full bg-white/10">
         <div className="h-full rounded-full bg-[#5EE9B4]" style={{ width: `${complete ? 100 : stats.progress}%` }} />
       </div>
     </Link>

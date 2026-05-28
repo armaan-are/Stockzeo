@@ -41,7 +41,7 @@ export default function SiteFooter() {
                 About Stockzeo
               </Link>
               <Link className="block transition hover:text-white" href="/support">
-                Help center
+                Support Docs
               </Link>
               <Link className="block transition hover:text-white" href="/support/trading/market-data">
                 Market data disclaimer

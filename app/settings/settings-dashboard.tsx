@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  deleteAccount,
   sendPasswordReset,
   requestCampusVerification,
   type SettingsActionState,
@@ -76,9 +77,15 @@ export default function SettingsDashboard({
     requestCampusVerification,
     initialState
   );
+  const [deleteState, deleteAction, deletePending] = useActionState(
+    deleteAccount,
+    initialState
+  );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isEditingEmail, setIsEditingEmail] = useState(false);
   const [isEditingPassword, setIsEditingPassword] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const firstName = profile?.["First Name"] ?? "";
@@ -285,6 +292,26 @@ export default function SettingsDashboard({
           </div>
         </section>
 
+        <section className="border-t border-red-300/15 py-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-bold text-red-100">Delete account</h2>
+              <p className="mt-2 max-w-xl text-sm font-semibold leading-6 text-zinc-500">
+                Permanently remove your profile, portfolio, trades, campus
+                access, achievements, and sign-in account.
+              </p>
+            </div>
+            <button
+              className="rounded-full border border-red-300/30 px-4 py-2 text-xs font-black text-red-100 transition hover:bg-red-300/10"
+              onClick={() => setIsDeleteModalOpen(true)}
+              type="button"
+            >
+              Delete account
+            </button>
+          </div>
+          <FormMessage state={deleteState} />
+        </section>
+
       </section>
 
       <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
@@ -303,6 +330,52 @@ export default function SettingsDashboard({
           </div>
         </SettingsCard>
       </aside>
+
+      {isDeleteModalOpen ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
+          <div
+            aria-modal="true"
+            className="w-full max-w-md rounded-2xl border border-red-300/20 bg-[#111827] p-6 shadow-2xl"
+            role="dialog"
+          >
+            <h2 className="text-2xl font-bold text-red-100">Delete account?</h2>
+            <p className="mt-3 text-sm font-semibold leading-6 text-zinc-400">
+              This cannot be undone. Your StockZeo auth account and all
+              user-scoped app data will be deleted.
+            </p>
+            <form action={deleteAction} className="mt-5 space-y-4">
+              <Field
+                autoComplete="off"
+                label='Type "DELETE" to confirm'
+                name="confirmation"
+                onChange={(event) => setDeleteConfirmation(event.target.value)}
+                required
+                value={deleteConfirmation}
+              />
+              <FormMessage state={deleteState} />
+              <div className="flex flex-wrap justify-end gap-3">
+                <button
+                  className="rounded-[14px] border border-white/10 px-4 py-3 text-sm font-black text-zinc-200 transition hover:bg-white/[0.08]"
+                  onClick={() => {
+                    setDeleteConfirmation("");
+                    setIsDeleteModalOpen(false);
+                  }}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="rounded-[14px] bg-red-400 px-4 py-3 text-sm font-black text-black transition hover:bg-red-300 disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={deletePending || deleteConfirmation !== "DELETE"}
+                  type="submit"
+                >
+                  {deletePending ? "Deleting..." : "Delete account"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

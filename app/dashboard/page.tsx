@@ -917,85 +917,6 @@ export default async function DashboardPage({
                 </div>
               </section>
 
-              <section className="py-8">
-                <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
-                  <div>
-                    <h2 className="text-xl font-semibold">Challenges</h2>
-                    <p className="mt-1 text-xs font-medium text-zinc-500">
-                      Active mission balances and rank progression
-                    </p>
-                  </div>
-                  <Link className="text-xs font-semibold text-[#5EE9B4]" href="/challenges">
-                    Browse missions -&gt;
-                  </Link>
-                </div>
-                <div className="divide-y divide-white/[0.07]">
-                  {dashboardChallenges.length ? (
-                    dashboardChallenges.map((account) => {
-                      const definition = challengeDefinitions.get(
-                        Number(account.challenge_id)
-                      );
-                      if (!definition?.slug) return null;
-                      const target = Number(
-                        definition.objective_amount ??
-                          (definition.rules?.minProfit as number | undefined) ??
-                          0
-                      );
-                      const realized = Number(account.realized_gain_loss ?? 0);
-                      const progress =
-                        target > 0
-                          ? Math.min(100, Math.max(0, (realized / target) * 100))
-                          : 0;
-
-                      return (
-                        <article
-                          className="grid gap-4 py-4 sm:grid-cols-[minmax(190px,1fr)_132px_100px_88px] sm:items-center"
-                          key={account.id}
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <ChallengeIcon subject={definition} />
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold">
-                                {definition.title ?? "Challenge"}
-                              </p>
-                              <p className="text-xs text-zinc-500">
-                                {formatCurrency(Number(account.total_value ?? account.starting_cash ?? 0))} equity
-                              </p>
-                            </div>
-                          </div>
-                          <div>
-                            <div className="flex justify-between text-[11px] text-zinc-500">
-                              <span>Progress</span>
-                              <span>{Math.round(progress)}%</span>
-                            </div>
-                            <div className="mt-2 h-1 bg-white/10">
-                              <div className="h-full bg-[#5EE9B4]" style={{ width: `${progress}%` }} />
-                            </div>
-                          </div>
-                          <p className="text-xs font-semibold text-[#5EE9B4]">
-                            {challengeRanks.get(Number(account.challenge_id))
-                              ? `#${challengeRanks.get(Number(account.challenge_id))} rank`
-                              : "Active"}
-                          </p>
-                          <Link
-                            className="border border-[#5EE9B4]/40 px-3 py-2 text-center text-xs text-[#5EE9B4] hover:bg-[#5EE9B4]/10"
-                            href={`/challenges/${definition.slug}`}
-                          >
-                            Resume
-                          </Link>
-                        </article>
-                      );
-                    })
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-4 py-5 text-sm text-zinc-500">
-                      <p>Enter a mission to track a separate challenge bankroll here.</p>
-                      <Link className="text-[#5EE9B4]" href="/challenges">
-                        Find a challenge
-                      </Link>
-                    </div>
-                  )}
-                </div>
-              </section>
             </section>
 
             <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
@@ -1032,6 +953,107 @@ export default async function DashboardPage({
               <DashboardMoversCard movers={dashboardMovers} />
 
               <section>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold">Challenges</h2>
+                    <p className="mt-1 text-xs text-zinc-500">
+                      Active mission balances and rank progression
+                    </p>
+                  </div>
+                  <Link className="text-xs font-semibold text-[#5EE9B4]" href="/challenges">
+                    Browse
+                  </Link>
+                </div>
+                <div className="mt-4 space-y-3">
+                  {dashboardChallenges.length ? (
+                    dashboardChallenges.map((account) => {
+                      const definition = challengeDefinitions.get(
+                        Number(account.challenge_id)
+                      );
+
+                      if (!definition?.slug) return null;
+
+                      const target = Number(
+                        definition.objective_amount ??
+                          (definition.rules?.minProfit as number | undefined) ??
+                          0
+                      );
+                      const realized = Number(account.realized_gain_loss ?? 0);
+                      const progress =
+                        target > 0
+                          ? Math.min(100, Math.max(0, (realized / target) * 100))
+                          : 0;
+
+                      return (
+                        <article
+                          className="rounded-2xl bg-white/[0.03] p-3"
+                          key={account.id}
+                        >
+                          <div className="flex items-start gap-3">
+                            <ChallengeIcon
+                              className="h-10 w-10 shrink-0"
+                              subject={definition}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold">
+                                    {definition.title ?? "Challenge"}
+                                  </p>
+                                  <p className="mt-1 text-xs text-zinc-500">
+                                    {formatCurrency(
+                                      Number(
+                                        account.total_value ??
+                                          account.starting_cash ??
+                                          0
+                                      )
+                                    )}{" "}
+                                    equity
+                                  </p>
+                                </div>
+                                <p className="shrink-0 text-[11px] font-semibold text-[#5EE9B4]">
+                                  {challengeRanks.get(Number(account.challenge_id))
+                                    ? `#${challengeRanks.get(Number(account.challenge_id))}`
+                                    : "Active"}
+                                </p>
+                              </div>
+
+                              <div className="mt-3">
+                                <div className="flex justify-between text-[11px] text-zinc-500">
+                                  <span>Progress</span>
+                                  <span>{Math.round(progress)}%</span>
+                                </div>
+                                <div className="mt-2 h-1 bg-white/10">
+                                  <div
+                                    className="h-full bg-[#5EE9B4]"
+                                    style={{ width: `${progress}%` }}
+                                  />
+                                </div>
+                              </div>
+
+                              <Link
+                                className="mt-3 inline-flex rounded-full border border-[#5EE9B4]/30 px-3 py-1.5 text-[11px] font-semibold text-[#5EE9B4] transition hover:bg-[#5EE9B4]/10"
+                                href={`/challenges/${definition.slug}`}
+                              >
+                                Resume challenge
+                              </Link>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })
+                  ) : (
+                    <div className="rounded-2xl bg-white/[0.03] p-3 text-sm text-zinc-500">
+                      <p>Enter a mission to track a separate challenge bankroll here.</p>
+                      <Link className="mt-2 inline-flex text-[#5EE9B4]" href="/challenges">
+                        Find a challenge
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section>
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-semibold">Collectibles</h2>
                   <span className="text-xs text-[#5EE9B4]">
@@ -1055,13 +1077,14 @@ export default async function DashboardPage({
 
                       return (
                         <article
-                          className={`border border-white/[0.06] p-3 ${
+                          className={`rounded-2xl bg-white/[0.03] p-3 ${
                             unlockedAt ? "" : "opacity-60"
                           }`}
                           key={achievement.id}
                         >
                           <div className="flex items-center gap-3">
                             <ChallengeIcon
+                              className="h-11 w-11 shrink-0"
                               icon={getAchievementIconKey(achievement.icon, achievement.slug)}
                             />
                             <span>

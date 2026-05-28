@@ -25,14 +25,14 @@ export default function NotFound() {
             </h1>
             <p className="mt-5 max-w-xl text-lg font-semibold leading-8 text-white/68">
               The route may have moved, or the page has not shipped yet. Head
-              back to the product homepage or open the support center.
+              back to the product homepage or open Support Docs.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link className="rounded-md bg-[#20c997] px-5 py-3 text-sm font-extrabold text-[#07130f]" href="/">
                 Home
               </Link>
               <Link className="rounded-md border border-white/15 px-5 py-3 text-sm font-extrabold text-white" href="/support">
-                Support
+                Support Docs
               </Link>
             </div>
           </div>

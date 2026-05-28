@@ -6,6 +6,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 
 export type SettingsActionState = {
   message?: string;
@@ -264,4 +265,38 @@ export async function requestCampusVerification(
       status: "error",
     };
   }
+}
+
+export async function deleteAccount(
+  _state: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  const confirmation = getField(formData, "confirmation");
+
+  if (confirmation !== "DELETE") {
+    return {
+      message: "Type DELETE to confirm account deletion.",
+      status: "error",
+    };
+  }
+
+  try {
+    const { supabase, user } = await getAuthenticatedUser();
+    const service = createServiceClient();
+    const { error } = await service.auth.admin.deleteUser(user.id);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    await supabase.auth.signOut({ scope: "global" });
+  } catch (error) {
+    return {
+      message:
+        error instanceof Error ? error.message : "Unable to delete account.",
+      status: "error",
+    };
+  }
+
+  redirect("/");
 }

@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: {
-    default: "Stockzeo Support",
-    template: "%s | Stockzeo Support",
+    default: "StockZeo Support Docs",
+    template: "%s | StockZeo Support Docs",
   },
-  description: "Help, operations, and safety docs for Stockzeo.",
+  description: "Public help and safety docs for StockZeo.",
 };
 
 export default function SupportLayout({
