@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
-function getSupabaseConfig() {
+export function getSupabaseConfig() {
   const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -40,6 +41,22 @@ export async function createClient() {
         } catch {
           // Server Components cannot write cookies. Proxy refreshes sessions.
         }
+      },
+    },
+  });
+}
+
+export function createBearerClient(accessToken: string) {
+  const { url, anonKey } = getSupabaseConfig();
+
+  return createSupabaseClient(url, anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+    global: {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
       },
     },
   });

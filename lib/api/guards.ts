@@ -1,7 +1,11 @@
 import { apiError } from "@/lib/api/responses";
 import { assertSameOrigin } from "@/lib/security/request";
 import { assertRateLimit, getRateLimitKey } from "@/lib/security/rate-limit";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import {
+  createBearerClient,
+  createClient,
+  hasSupabaseConfig,
+} from "@/lib/supabase/server";
 
 type JsonOptions = {
   maxBytes?: number;
@@ -18,7 +22,10 @@ export async function requireSupabaseUser(request: Request, rate?: RateLimitOpti
     throw new Error("Add your Supabase URL and anon key to .env.local.");
   }
 
-  const supabase = await createClient();
+  const bearerToken = getBearerToken(request);
+  const supabase = bearerToken
+    ? createBearerClient(bearerToken)
+    : await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -56,7 +63,10 @@ export async function readJsonBody<T>(
 }
 
 export function guardMutation(request: Request, rate: RateLimitOptions) {
-  assertSameOrigin(request);
+  if (!getBearerToken(request)) {
+    assertSameOrigin(request);
+  }
+
   assertRateLimit({
     key: getRateLimitKey(request, rate.scope),
     limit: rate.limit,
@@ -80,3 +90,9 @@ export function routeError(error: unknown, fallback: string, defaultStatus = 400
   return apiError(error instanceof Error ? error.message : fallback, defaultStatus);
 }
 
+function getBearerToken(request: Request) {
+  const authorization = request.headers.get("authorization") ?? "";
+  const [scheme, token] = authorization.split(/\s+/, 2);
+
+  return scheme?.toLowerCase() === "bearer" && token ? token : "";
+}
