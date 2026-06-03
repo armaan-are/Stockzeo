@@ -1,6 +1,8 @@
 import { apiOk } from "@/lib/api/responses";
 import { requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { getDailyMarketSnapshot } from "@/lib/market/daily-snapshot";
 import { getAccountSnapshot } from "@/lib/trading/account";
+import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +20,14 @@ export async function GET(request: Request) {
 
     const { supabase, user } = auth;
     const [
-      account,
+      snapshot,
       profileResult,
       historyResult,
-      achievementsResult,
+      achievementDefinitionsResult,
+      userAchievementsResult,
       challengeAccountsResult,
+      challengeRanksResult,
+      dailyMarketSnapshot,
     ] = await Promise.all([
       getAccountSnapshot(supabase, user.id),
       supabase
@@ -37,6 +42,11 @@ export async function GET(request: Request) {
         .order("recorded_on", { ascending: true })
         .limit(365),
       supabase
+        .from("achievements")
+        .select("id,slug,name,description,icon,display_order")
+        .order("display_order", { ascending: true })
+        .limit(4),
+      supabase
         .from("user_achievements")
         .select("achievement_id,achieved_at,achievements(id,name,description,icon,slug,display_order)")
         .eq("user_id", user.id)
@@ -47,25 +57,49 @@ export async function GET(request: Request) {
         .select("id,challenge_id,cash_balance,total_value,realized_gain_loss,starting_cash,challenges(id,title,slug,icon_key,objective_amount)")
         .eq("user_id", user.id)
         .limit(12),
+      supabase
+        .from("challenge_leaderboard_cache")
+        .select("challenge_id,rank")
+        .eq("user_id", user.id),
+      getDailyMarketSnapshot().catch(() => null),
     ]);
 
     if (profileResult.error) throw new Error(profileResult.error.message);
     if (historyResult.error) throw new Error(historyResult.error.message);
 
+    const refreshedSnapshot = await refreshPortfolioMarketSnapshot({
+      holdings: snapshot.holdings,
+      portfolio: snapshot.portfolio,
+      supabase,
+      userId: user.id,
+    });
+    const account = {
+      ...snapshot,
+      holdings: refreshedSnapshot.holdings,
+      portfolio: refreshedSnapshot.portfolio,
+    };
+
     return apiOk({
       account,
+      achievements: achievementDefinitionsResult.error
+        ? []
+        : achievementDefinitionsResult.data ?? [],
       challengeAccounts: challengeAccountsResult.error
         ? []
         : challengeAccountsResult.data ?? [],
+      challengeRanks: challengeRanksResult.error ? [] : challengeRanksResult.data ?? [],
+      dashboardMovers: [...(dailyMarketSnapshot?.stocks ?? [])]
+        .sort((left, right) => right.changePercent - left.changePercent)
+        .slice(0, 3),
       history: historyResult.data ?? [],
       profile: profileResult.data,
       user: {
         email: user.email,
         id: user.id,
       },
-      userAchievements: achievementsResult.error
+      userAchievements: userAchievementsResult.error
         ? []
-        : achievementsResult.data ?? [],
+        : userAchievementsResult.data ?? [],
     });
   } catch (error) {
     return routeError(error, "Unable to load mobile dashboard.", 400);

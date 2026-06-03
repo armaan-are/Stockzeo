@@ -1,6 +1,7 @@
 import { apiOk } from "@/lib/api/responses";
 import { requireSupabaseUser, routeError } from "@/lib/api/guards";
 import { getAccountSnapshot } from "@/lib/trading/account";
+import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
     }
 
     const { supabase, user } = auth;
-    const [account, profileResult, historyResult, friendshipsResult] =
+    const [snapshot, profileResult, historyResult, friendshipsResult] =
       await Promise.all([
         getAccountSnapshot(supabase, user.id),
         supabase
@@ -38,6 +39,18 @@ export async function GET(request: Request) {
 
     if (profileResult.error) throw new Error(profileResult.error.message);
     if (historyResult.error) throw new Error(historyResult.error.message);
+
+    const refreshedSnapshot = await refreshPortfolioMarketSnapshot({
+      holdings: snapshot.holdings,
+      portfolio: snapshot.portfolio,
+      supabase,
+      userId: user.id,
+    });
+    const account = {
+      ...snapshot,
+      holdings: refreshedSnapshot.holdings,
+      portfolio: refreshedSnapshot.portfolio,
+    };
 
     return apiOk({
       account,

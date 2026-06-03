@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Stockzeo",
+    "slug": "stockzeo-ios",
+    "scheme": "stockzeo",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.stockzeo.ios",
+      "supportsTablet": false,
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.stockzeo.android"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#05070D",
+          "image": "./assets/icon.png",
+          "imageWidth": 120,
+          "resizeMode": "contain"
+        }
+      ],
+      "expo-web-browser"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d0d8ee03-eab4-4c76-a041-7074cfe8b68d"
+      }
+    }
+  }
+}

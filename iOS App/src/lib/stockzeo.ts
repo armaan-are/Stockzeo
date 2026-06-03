@@ -1,0 +1,506 @@
+import { createClient } from "@supabase/supabase-js";
+import { NativeModules } from "react-native";
+
+import { stockzeoApiUrl, supabaseAnonKey, supabaseUrl } from "../config";
+import type {
+  MobileAchievements,
+  MobileChallenges,
+  MobileDashboard,
+  MobileFriends,
+  MobileSettings,
+  MobileSupportDocs,
+  StockDetail,
+  TrendingStock,
+  MarketTrendingPayload,
+  MarketSearchResult,
+  FriendSearchResult,
+  MobileAccount,
+  MarketNewsItem,
+} from "./types";
+
+const memoryStorage = new Map<string, string>();
+
+async function getAsyncStorageModule() {
+  if (!NativeModules.RNCAsyncStorage) {
+    return null;
+  }
+
+  try {
+    return (await import("@react-native-async-storage/async-storage")).default;
+  } catch {
+    return null;
+  }
+}
+
+const stockzeoAuthStorage = {
+  async getItem(key: string) {
+    const asyncStorage = await getAsyncStorageModule();
+
+    if (asyncStorage) {
+      return asyncStorage.getItem(key);
+    }
+
+    return memoryStorage.get(key) ?? null;
+  },
+  async removeItem(key: string) {
+    const asyncStorage = await getAsyncStorageModule();
+
+    if (asyncStorage) {
+      await asyncStorage.removeItem(key);
+      return;
+    }
+
+    memoryStorage.delete(key);
+  },
+  async setItem(key: string, value: string) {
+    const asyncStorage = await getAsyncStorageModule();
+
+    if (asyncStorage) {
+      await asyncStorage.setItem(key, value);
+      return;
+    }
+
+    memoryStorage.set(key, value);
+  },
+};
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+    persistSession: true,
+    storage: stockzeoAuthStorage,
+  },
+});
+
+export const nativeAuthRedirectUrl = "stockzeo://auth/callback";
+
+export async function signIn(email: string, password: string) {
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (data.session?.access_token) {
+    await ensureMobileAuthSetup(data.session.access_token);
+  }
+}
+
+export async function ensureMobileAuthSetup(
+  accessToken: string,
+  profile: { age?: string; firstName?: string; lastName?: string } = {},
+) {
+  return postAuthed("/api/mobile/auth/setup", accessToken, profile);
+}
+
+export async function signUp({
+  age,
+  email,
+  firstName,
+  lastName,
+  password,
+}: {
+  age: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+}) {
+  const { data, error } = await supabase.auth.signUp({
+    email: email.trim(),
+    options: {
+      data: {
+        age: Number(age),
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        role: "user",
+      },
+    },
+    password,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!data.session?.access_token) {
+    return { message: "Check your email to finish creating your account." };
+  }
+
+  await ensureMobileAuthSetup(data.session.access_token, {
+    age,
+    firstName,
+    lastName,
+  });
+
+  return { message: "Account created." };
+}
+
+export async function sendPasswordResetEmail(email: string) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${nativeAuthRedirectUrl}?flow=password-recovery`,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return { message: "Password reset email sent." };
+}
+
+export async function startOAuth(provider: "apple" | "google") {
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    options: {
+      redirectTo: nativeAuthRedirectUrl,
+      skipBrowserRedirect: true,
+    },
+    provider,
+  });
+
+  if (error || !data.url) {
+    throw new Error(error?.message ?? "Could not start OAuth sign in.");
+  }
+
+  return {
+    redirectUrl: nativeAuthRedirectUrl,
+    url: data.url,
+  };
+}
+
+export async function completeOAuthFromUrl(url: string) {
+  const data = await exchangeAuthCodeFromUrl(url, "OAuth callback");
+
+  if (!data.session?.access_token) {
+    throw new Error("OAuth sign in did not return a session.");
+  }
+
+  await ensureMobileAuthSetup(data.session.access_token);
+
+  return { message: "Signed in to StockZeo." };
+}
+
+export async function completePasswordRecoveryFromUrl(url: string) {
+  const data = await exchangeAuthCodeFromUrl(url, "Password reset callback");
+
+  if (!data.session?.access_token) {
+    throw new Error("Password reset link did not return a session.");
+  }
+
+  return {
+    email: data.session.user.email ?? "",
+    message: "Create a new password for your StockZeo account.",
+  };
+}
+
+export async function updateRecoveredPassword(password: string) {
+  const { error } = await supabase.auth.updateUser({ password });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  await supabase.auth.signOut({ scope: "global" });
+
+  return { message: "Password updated. Sign in with your new password." };
+}
+
+export async function signOut() {
+  await supabase.auth.signOut();
+}
+
+export async function getMobileDashboard(accessToken: string) {
+  return getAuthed<MobileDashboard>("/api/mobile/dashboard", accessToken);
+}
+
+export async function getMobileAccount(accessToken: string) {
+  return getAuthed<MobileAccount>("/api/mobile/account", accessToken);
+}
+
+export async function getMobileChallenges(accessToken: string) {
+  return getAuthed<MobileChallenges>("/api/mobile/challenges", accessToken);
+}
+
+export async function getMobileSettings(accessToken: string) {
+  return getAuthed<MobileSettings>("/api/mobile/settings", accessToken);
+}
+
+export async function getMobileFriends(accessToken: string) {
+  return getAuthed<MobileFriends>("/api/mobile/friends", accessToken);
+}
+
+export async function getMobileAchievements(accessToken: string) {
+  return getAuthed<MobileAchievements>("/api/mobile/achievements", accessToken);
+}
+
+export async function getMobileSupportDocs() {
+  const response = await fetch(`${stockzeoApiUrl}/api/mobile/support-docs`);
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error ?? "Unable to load support docs.");
+  }
+
+  return data as MobileSupportDocs;
+}
+
+export async function updateMobileSettings(
+  accessToken: string,
+  body: Record<string, unknown>,
+) {
+  return postAuthed<{ message: string; status: "error" | "success" }>(
+    "/api/mobile/settings",
+    accessToken,
+    body,
+  );
+}
+
+export async function completeOnboarding(accessToken: string, startingCash = 1000) {
+  return postAuthed<{ hasCompletedOnboarding: boolean }>(
+    "/api/onboarding/complete",
+    accessToken,
+    { startingCash },
+  );
+}
+
+export async function searchFriends(accessToken: string, query: string) {
+  const response = await fetch(
+    `${stockzeoApiUrl}/api/friends/search?q=${encodeURIComponent(query)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error ?? "Unable to search friends.");
+  }
+
+  return (data.results ?? []) as FriendSearchResult[];
+}
+
+export async function sendFriendRequest(accessToken: string, targetUserId: string) {
+  return postAuthed("/api/friends/request", accessToken, { targetUserId });
+}
+
+export async function respondToFriendRequest(
+  accessToken: string,
+  friendshipId: number,
+  status: "accepted" | "declined",
+) {
+  return postAuthed("/api/friends/respond", accessToken, { friendshipId, status });
+}
+
+export async function removeFriend(accessToken: string, friendshipId: number) {
+  return postAuthed("/api/friends/remove", accessToken, { friendshipId });
+}
+
+export async function getTrendingStocks(): Promise<MarketTrendingPayload> {
+  const response = await fetch(`${stockzeoApiUrl}/api/market/trending`);
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error ?? "Unable to load trending stocks.");
+  }
+
+  if (Array.isArray(data)) {
+    return { rails: {}, spotlight: [], stocks: data as TrendingStock[] };
+  }
+
+  const rails = Array.isArray(data?.rails)
+    ? data.rails.reduce(
+        (groups: Record<string, TrendingStock[]>, rail: { name?: string; stocks?: TrendingStock[] }) => {
+          const name = rail.name || "Market rail";
+          groups[name] = Array.isArray(rail.stocks) ? rail.stocks : [];
+          return groups;
+        },
+        {},
+      )
+    : data?.rails && typeof data.rails === "object"
+      ? (data.rails as Record<string, TrendingStock[]>)
+      : {};
+
+  return {
+    rails,
+    spotlight: Array.isArray(data?.spotlight) ? data.spotlight : [],
+    stocks: Array.isArray(data?.stocks) ? data.stocks : [],
+  };
+}
+
+export async function getMarketNews() {
+  const response = await fetch(`${stockzeoApiUrl}/api/market/news`);
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error ?? "Unable to load market news.");
+  }
+
+  return (data.news ?? []) as MarketNewsItem[];
+}
+
+export async function searchStocks(query: string) {
+  const response = await fetch(
+    `${stockzeoApiUrl}/api/market/search?q=${encodeURIComponent(query)}`,
+  );
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error ?? "Unable to search stocks.");
+  }
+
+  return (data.results ?? []) as MarketSearchResult[];
+}
+
+export async function getStockDetail(
+  symbol: string,
+  range = "6m",
+  customRange?: { from: string; to: string },
+) {
+  const params = new URLSearchParams({ range });
+
+  if (range === "custom" && customRange?.from && customRange.to) {
+    params.set("from", customRange.from);
+    params.set("to", customRange.to);
+  }
+
+  const response = await fetch(
+    `${stockzeoApiUrl}/api/market/stocks/${encodeURIComponent(
+      symbol,
+    )}?${params.toString()}`,
+  );
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error ?? "Unable to load stock detail.");
+  }
+
+  return data as StockDetail;
+}
+
+export async function executeTrade({
+  accessToken,
+  dollarAmount,
+  orderMode,
+  quantity,
+  side,
+  symbol,
+}: {
+  accessToken: string;
+  dollarAmount?: number;
+  orderMode: "dollars" | "shares";
+  quantity?: number;
+  side: "buy" | "sell";
+  symbol: string;
+}) {
+  return postAuthed<{
+    account: MobileDashboard["account"];
+    execution: unknown;
+  }>("/api/trade", accessToken, {
+    dollarAmount,
+    orderMode,
+    quantity,
+    side,
+    symbol,
+  });
+}
+
+export async function depositCash(accessToken: string, amount: number) {
+  return postAuthed<{
+    account: MobileDashboard["account"];
+    message: string;
+  }>("/api/portfolio/deposit", accessToken, { amount });
+}
+
+export async function joinChallenge(accessToken: string, slug: string) {
+  return postAuthed(`/api/challenges/${slug}/join`, accessToken, {});
+}
+
+export async function leaveChallenge(accessToken: string, slug: string) {
+  return postAuthed(`/api/challenges/${slug}/leave`, accessToken, {});
+}
+
+export async function executeChallengeTrade({
+  accessToken,
+  dollarAmount,
+  orderMode,
+  quantity,
+  side,
+  slug,
+  symbol,
+}: {
+  accessToken: string;
+  dollarAmount?: number;
+  orderMode: "dollars" | "shares";
+  quantity?: number;
+  side: "buy" | "sell";
+  slug: string;
+  symbol: string;
+}) {
+  return postAuthed(`/api/challenges/${slug}/trade`, accessToken, {
+    dollarAmount,
+    orderMode,
+    quantity,
+    side,
+    symbol,
+  });
+}
+
+async function getAuthed<T>(path: string, accessToken: string) {
+  const response = await fetch(`${stockzeoApiUrl}${path}`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error ?? "Unable to load dashboard.");
+  }
+
+  return data as T;
+}
+
+async function postAuthed<T>(path: string, accessToken: string, body: unknown) {
+  const response = await fetch(`${stockzeoApiUrl}${path}`, {
+    body: JSON.stringify(body),
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+  });
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data?.error ?? "Request failed.");
+  }
+
+  return data as T;
+}
+
+async function exchangeAuthCodeFromUrl(url: string, label: string) {
+  const parsed = new URL(url);
+  const code = parsed.searchParams.get("code");
+  const error = parsed.searchParams.get("error_description") || parsed.searchParams.get("error");
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  if (!code) {
+    throw new Error(`${label} did not include an authorization code.`);
+  }
+
+  const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+
+  if (exchangeError) {
+    throw new Error(exchangeError.message);
+  }
+
+  return data;
+}

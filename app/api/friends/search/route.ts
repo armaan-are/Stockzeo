@@ -1,15 +1,11 @@
 import { apiError, apiOk } from "@/lib/api/responses";
+import { requireSupabaseUser } from "@/lib/api/guards";
 import { sanitizeSearchTerm } from "@/lib/security/request";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    if (!hasSupabaseConfig()) {
-      throw new Error("Add your Supabase URL and anon key to .env.local.");
-    }
-
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("q")?.trim() ?? "";
 
@@ -17,15 +13,17 @@ export async function GET(request: Request) {
       return apiOk({ results: [] });
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const auth = await requireSupabaseUser(request, {
+      limit: 40,
+      scope: "friend-search:user",
+      windowMs: 60_000,
+    });
 
-    if (!user) {
-      return apiError("You must be signed in to find friends.", 401);
+    if (auth.response || !auth.user) {
+      return auth.response;
     }
 
+    const { supabase, user } = auth;
     const cleanQuery = sanitizeSearchTerm(query);
 
     if (cleanQuery.length < 2) {

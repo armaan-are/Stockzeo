@@ -1,0 +1,19 @@
+const DEFAULT_API_URL = "http://127.0.0.1:3000";
+const DEFAULT_SUPABASE_URL = "https://melrxkautgzrnjonhjuh.supabase.co";
+const DEFAULT_SUPABASE_ANON_KEY =
+  "sb_publishable_6H2OqhKPG9mFi7SXTDj7Ng_eSEzMLeS";
+
+function trimTrailingSlash(value: string) {
+  return value.replace(/\/+$/, "");
+}
+
+export const stockzeoApiUrl = trimTrailingSlash(
+  process.env.EXPO_PUBLIC_STOCKZEO_API_URL ||
+    process.env.EXPO_PUBLIC_STOCKZEO_WEB_URL ||
+    DEFAULT_API_URL,
+);
+export const supabaseUrl = trimTrailingSlash(
+  process.env.EXPO_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL,
+);
+export const supabaseAnonKey =
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;

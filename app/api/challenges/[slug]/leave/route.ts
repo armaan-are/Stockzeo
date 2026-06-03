@@ -1,8 +1,7 @@
 import { apiError, apiOk } from "@/lib/api/responses";
 import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
 import { getChallengeBySlug, getChallengeSnapshot } from "@/lib/challenges/account";
-import { assertSameOrigin } from "@/lib/security/request";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { guardMutation, requireSupabaseUser } from "@/lib/api/guards";
 import { createServiceClient } from "@/lib/supabase/service";
 import { revalidatePath } from "next/cache";
 
@@ -13,22 +12,20 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    assertSameOrigin(request);
-
-    if (!hasSupabaseConfig()) {
-      throw new Error("Add your Supabase URL and anon key to .env.local.");
-    }
+    guardMutation(request, { limit: 20, scope: "challenge-leave", windowMs: 60_000 });
 
     const { slug } = await params;
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const auth = await requireSupabaseUser(request, {
+      limit: 20,
+      scope: "challenge-leave:user",
+      windowMs: 60_000,
+    });
 
-    if (!user) {
-      return apiError("You must be signed in to leave challenges.", 401);
+    if (auth.response || !auth.user) {
+      return auth.response;
     }
 
+    const { supabase, user } = auth;
     const service = createServiceClient();
     await ensurePrimaryCampusMembership(service, user);
     const campus = await getCampusStatus(service, user);
