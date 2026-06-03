@@ -5,6 +5,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Image,
   Linking,
   Modal,
@@ -89,7 +90,12 @@ console.log(
 );
 
 type TabKey = "dashboard" | "trade" | "challenges" | "account" | "settings";
-type SupportDocItem = MobileSupportDocs["groups"][number]["items"][number];
+let cachedChallengesPayload:
+  | { accessToken: string; payload: MobileChallenges }
+  | null = null;
+let cachedAccountPayload:
+  | { accessToken: string; payload: MobileAccount }
+  | null = null;
 
 const tabs: {
   activeIcon: string;
@@ -460,14 +466,16 @@ export default function App() {
   } | null>(null);
   const [pendingAccountHistoryScroll, setPendingAccountHistoryScroll] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [tradeSymbol, setTradeSymbol] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const handledAuthUrlRef = useRef<string | null>(null);
+  const pageTransition = useRef(new Animated.Value(1)).current;
   const shellScrollRef = useRef<ScrollView | null>(null);
   const setupAccessTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
-    void setNativeBackgroundColor("#0F1B2D");
+    void setNativeBackgroundColor("#0B1426");
 
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
@@ -483,6 +491,15 @@ export default function App() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    pageTransition.setValue(0);
+    Animated.timing(pageTransition, {
+      duration: 220,
+      toValue: 1,
+      useNativeDriver: true,
+    }).start();
+  }, [activeTab, pageTransition]);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
@@ -601,6 +618,7 @@ export default function App() {
   const onRefresh = async () => {
     setRefreshing(true);
     await loadDashboard();
+    setRefreshNonce((value) => value + 1);
     setRefreshing(false);
   };
 
@@ -660,11 +678,6 @@ export default function App() {
   return (
     <AppFrame>
       <View style={styles.nativeShell}>
-        <NativeTopBar
-          onOpenSettings={() => {
-            setActiveTab("settings");
-          }}
-        />
         <ScrollView
           ref={shellScrollRef}
           contentContainerStyle={styles.screenContent}
@@ -677,67 +690,86 @@ export default function App() {
           }
           showsVerticalScrollIndicator={false}
         >
-          {activeTab === "dashboard" ? (
-            <DashboardScreen
-              accessToken={session.access_token}
-              dashboard={dashboard}
-              email={session.user.email ?? "Trader"}
-              error={dashboardError}
-              isOnline={isOnline}
-              onAccountChange={() => void loadDashboard()}
-              onNavigateTrade={openTrade}
-              onOpenAccountHistory={openAccountHistory}
-            />
-          ) : null}
-          {activeTab === "trade" ? (
-            <TradeScreen
-              accessToken={session.access_token}
-              challengeTarget={challengeTradeTarget}
-              onClearChallenge={() => setChallengeTradeTarget(null)}
-              dashboard={dashboard}
-              initialSymbol={tradeSymbol}
-              isOnline={isOnline}
-              onInitialSymbolHandled={() => setTradeSymbol(null)}
-              onAccountChange={() => void loadDashboard()}
-            />
-          ) : null}
-          {activeTab === "challenges" ? (
-            <ChallengesScreen
-              accessToken={session.access_token}
-              initialSlug={challengeSlug}
-              isOnline={isOnline}
-              onInitialSlugHandled={() => setChallengeSlug(null)}
-              onTradeChallenge={(snapshot, symbol) => {
-                setChallengeTradeTarget(snapshot);
-                setTradeSymbol(symbol?.trim().toUpperCase() || null);
-                setActiveTab("trade");
-              }}
-            />
-          ) : null}
-          {activeTab === "account" ? (
-            <AccountScreen
-              accessToken={session.access_token}
-              isOnline={isOnline}
-              onHistoryLayout={(y) => {
-                if (!pendingAccountHistoryScroll) return;
-                setPendingAccountHistoryScroll(false);
-                requestAnimationFrame(() => {
-                  shellScrollRef.current?.scrollTo({
-                    animated: true,
-                    y: Math.max(0, y - 18),
+          <Animated.View
+            style={{
+              opacity: pageTransition,
+              transform: [
+                {
+                  translateX: pageTransition.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [24, 0],
+                  }),
+                },
+              ],
+            }}
+          >
+            {activeTab === "dashboard" ? (
+              <DashboardScreen
+                accessToken={session.access_token}
+                dashboard={dashboard}
+                email={session.user.email ?? "Trader"}
+                error={dashboardError}
+                isOnline={isOnline}
+                onAccountChange={() => void loadDashboard()}
+                onNavigateTrade={openTrade}
+                onOpenAccountHistory={openAccountHistory}
+                onOpenSettings={() => {
+                  setActiveTab("settings");
+                }}
+              />
+            ) : null}
+            {activeTab === "trade" ? (
+              <TradeScreen
+                accessToken={session.access_token}
+                challengeTarget={challengeTradeTarget}
+                onClearChallenge={() => setChallengeTradeTarget(null)}
+                dashboard={dashboard}
+                initialSymbol={tradeSymbol}
+                isOnline={isOnline}
+                onInitialSymbolHandled={() => setTradeSymbol(null)}
+                onAccountChange={() => void loadDashboard()}
+              />
+            ) : null}
+            {activeTab === "challenges" ? (
+              <ChallengesScreen
+                accessToken={session.access_token}
+                initialSlug={challengeSlug}
+                isOnline={isOnline}
+                onInitialSlugHandled={() => setChallengeSlug(null)}
+                onTradeChallenge={(snapshot, symbol) => {
+                  setChallengeTradeTarget(snapshot);
+                  setTradeSymbol(symbol?.trim().toUpperCase() || null);
+                  setActiveTab("trade");
+                }}
+                refreshNonce={refreshNonce}
+              />
+            ) : null}
+            {activeTab === "account" ? (
+              <AccountScreen
+                accessToken={session.access_token}
+                isOnline={isOnline}
+                onHistoryLayout={(y) => {
+                  if (!pendingAccountHistoryScroll) return;
+                  setPendingAccountHistoryScroll(false);
+                  requestAnimationFrame(() => {
+                    shellScrollRef.current?.scrollTo({
+                      animated: true,
+                      y: Math.max(0, y - 18),
+                    });
                   });
-                });
-              }}
-              onOpenTrade={openTrade}
-            />
-          ) : null}
-          {activeTab === "settings" ? (
-            <SettingsScreen
-              accessToken={session.access_token}
-              email={session.user.email ?? ""}
-              isOnline={isOnline}
-            />
-          ) : null}
+                }}
+                onOpenTrade={openTrade}
+                refreshNonce={refreshNonce}
+              />
+            ) : null}
+            {activeTab === "settings" ? (
+              <SettingsScreen
+                accessToken={session.access_token}
+                email={session.user.email ?? ""}
+                isOnline={isOnline}
+              />
+            ) : null}
+          </Animated.View>
         </ScrollView>
         <NativeTabBar activeTab={activeTab} onChange={setActiveTab} />
       </View>
@@ -760,8 +792,11 @@ function NativeTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
     <View style={styles.nativeTopBar}>
       <View style={styles.nativeBrandLockup}>
-        <Image source={require("../assets/icon.png")} style={styles.nativeBrandLogo} />
-        <Text style={styles.nativeBrandText}>StockZeo</Text>
+        <Image
+          resizeMode="contain"
+          source={require("../assets/logo.png")}
+          style={styles.nativeBrandLogoWide}
+        />
       </View>
       <Pressable onPress={onOpenSettings} style={styles.nativeSettingsButton}>
         <PixelIcon path="/icons/stockzeo-pixel/sidebar-settings.png" size={22} />
@@ -1306,6 +1341,7 @@ function DashboardScreen({
   onAccountChange,
   onNavigateTrade,
   onOpenAccountHistory,
+  onOpenSettings,
 }: {
   accessToken: string;
   dashboard: MobileDashboard | null;
@@ -1315,6 +1351,7 @@ function DashboardScreen({
   onAccountChange: () => void;
   onNavigateTrade: (symbol?: string) => void;
   onOpenAccountHistory: () => void;
+  onOpenSettings: () => void;
 }) {
   const portfolio = dashboard?.account.portfolio;
   const holdings = dashboard?.account.holdings ?? [];
@@ -1374,6 +1411,7 @@ function DashboardScreen({
 
   return (
     <View style={styles.stack}>
+      <NativeTopBar onOpenSettings={onOpenSettings} />
       <View style={styles.webHeader}>
         <Text style={styles.webGreeting}>
           {getGreeting()}
@@ -1393,34 +1431,7 @@ function DashboardScreen({
       />
 
       <View style={styles.webSection}>
-        <View style={styles.webSectionHeader}>
-          <View>
-            <Text style={styles.webTitle}>My Performance</Text>
-          </View>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View style={styles.dashboardRangeRail}>
-            {dashboardRanges.map((range) => (
-              <Pressable
-                key={range.value}
-                onPress={() => setSelectedRange(range.value)}
-                style={[
-                  styles.rangeSegment,
-                  selectedRange === range.value ? styles.activeRangeSegment : null,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.rangeText,
-                    selectedRange === range.value ? styles.activeRangeText : null,
-                  ]}
-                >
-                  {range.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </ScrollView>
+        <MiniChart points={dashboardPerformancePoints} />
         {selectedRange === "custom" ? (
           <View style={styles.customDateGrid}>
             <View style={styles.fieldGroup}>
@@ -1445,7 +1456,29 @@ function DashboardScreen({
             </View>
           </View>
         ) : null}
-        <MiniChart points={dashboardPerformancePoints} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={styles.dashboardRangeRail}>
+            {dashboardRanges.map((range) => (
+              <Pressable
+                key={range.value}
+                onPress={() => setSelectedRange(range.value)}
+                style={[
+                  styles.rangeSegment,
+                  selectedRange === range.value ? styles.activeRangeSegment : null,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.rangeText,
+                    selectedRange === range.value ? styles.activeRangeText : null,
+                  ]}
+                >
+                  {range.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
       </View>
 
       <View style={styles.webSection}>
@@ -1765,8 +1798,6 @@ function TradeScreen({
   const quote = detail?.quote;
   const accountCash = challengeTarget?.account?.cash_balance ?? dashboard?.account.portfolio?.cash_balance;
   const accountTotal = challengeTarget?.account?.total_value ?? dashboard?.account.portfolio?.total_value;
-  const discoveryHoldings = challengeTarget?.holdings ?? dashboard?.account.holdings ?? [];
-  const discoveryAccountBalance = Number(accountCash ?? 0) + Number(accountTotal ?? 0);
   const challengePosition = challengeTarget?.holdings.find(
     (holding) => holding.symbol?.toUpperCase() === selectedSymbol?.toUpperCase(),
   );
@@ -1784,12 +1815,6 @@ function TradeScreen({
     orderMode === "dollars" && Number(quote?.currentPrice ?? 0) > 0
       ? Number(amount || 0) / Number(quote?.currentPrice ?? 1)
       : Number(amount || 0);
-  const moverStocks = trending.length
-    ? [...trending].sort(
-        (left, right) => Number(right.changePercent ?? 0) - Number(left.changePercent ?? 0),
-      )
-    : [];
-
   if (!selectedSymbol) {
     return (
       <View style={styles.stack}>
@@ -1840,21 +1865,6 @@ function TradeScreen({
           ) : null}
         </View>
 
-        <PlainSection title="Account" meta={challengeTarget ? "Challenge ledger" : "Portfolio"}>
-          <View style={styles.infoList}>
-            <SettingsInfoRow label="Cash" value={formatCurrency(accountCash)} />
-            <SettingsInfoRow label="Portfolio" value={formatCurrency(accountTotal)} />
-            <SettingsInfoRow
-              label="Total account"
-              value={formatCurrency(discoveryAccountBalance)}
-            />
-            <SettingsInfoRow
-              label="Holdings"
-              value={`${discoveryHoldings.length.toLocaleString()} symbols`}
-            />
-          </View>
-        </PlainSection>
-
         <View style={styles.webSection}>
           <Text style={styles.webTitle}>Trending stocks</Text>
           <ScrollView
@@ -1903,19 +1913,6 @@ function TradeScreen({
               ))}
           </ScrollView>
         </View>
-
-        <PlainSection title="Top movers today">
-          {moverStocks.slice(0, 6).map((stock) => (
-            <Pressable key={`mover-${stock.symbol}`} onPress={() => setSelectedSymbol(stock.symbol)}>
-              <WebListRow
-                detail={stock.companyName || stock.name || "Market mover"}
-                label={stock.symbol}
-                value={formatPercent(stock.changePercent)}
-              />
-            </Pressable>
-          ))}
-          {!trending.length ? <EmptyState text="Trending stocks are loading." /> : null}
-        </PlainSection>
 
         <StockRail
           emptyText="Spotlight names are loading."
@@ -1971,6 +1968,19 @@ function TradeScreen({
 
   return (
     <View style={styles.stack}>
+      {challengeTarget?.challenge ? (
+        <View style={styles.challengeModeBanner}>
+          <View style={styles.rowMain}>
+            <Text style={styles.rowLabel}>Challenge mode</Text>
+            <Text style={styles.rowDetail}>
+              Trading with {challengeTarget.challenge.title || "challenge"} bankroll.
+            </Text>
+          </View>
+          <Pressable onPress={onClearChallenge} style={styles.settingsActionButton}>
+            <Text style={styles.settingsActionText}>Exit</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={styles.webSection}>
         <View style={styles.tradeBackRow}>
           <Pressable onPress={() => setSelectedSymbol(null)} style={styles.iosBackButton}>
@@ -1982,11 +1992,10 @@ function TradeScreen({
             </Pressable>
           ) : null}
         </View>
-        <Text style={styles.tradePageTitle}>{selectedSymbol}</Text>
-      </View>
-
-      <View style={styles.webSection}>
-        <Text style={styles.cardCopy}>{detail?.profile.name || "Loading company"}</Text>
+        <View style={styles.stockHeaderGroup}>
+          <Text style={styles.tradePageTitle}>{selectedSymbol}</Text>
+          <Text style={styles.stockCompanyName}>{detail?.profile.name || "Loading company"}</Text>
+        </View>
         <Text style={styles.securitiesValue}>{formatCurrency(quote?.currentPrice)}</Text>
         <Text
           style={[
@@ -2000,9 +2009,7 @@ function TradeScreen({
       </View>
 
       <View style={styles.webSection}>
-        <View style={styles.webSectionHeader}>
-          <Text style={styles.webTitle}>Price history</Text>
-        </View>
+        <StockPriceChart candles={detail?.candles ?? []} range={range} />
         <ScrollView
           contentContainerStyle={styles.stockRangeRailContent}
           horizontal
@@ -2053,7 +2060,6 @@ function TradeScreen({
             </View>
           </View>
         ) : null}
-        <StockPriceChart candles={detail?.candles ?? []} range={range} />
         <View style={styles.webMetricGrid}>
           <WebMetric label="Open" value={formatCurrency(quote?.openPrice)} />
           <WebMetric label="Previous close" value={formatCurrency(quote?.previousClose)} />
@@ -2325,15 +2331,19 @@ function ChallengesScreen({
   isOnline,
   onInitialSlugHandled,
   onTradeChallenge,
+  refreshNonce,
 }: {
   accessToken: string;
   initialSlug: string | null;
   isOnline: boolean;
   onInitialSlugHandled: () => void;
   onTradeChallenge: (snapshot: ChallengeSnapshot, symbol?: string) => void;
+  refreshNonce: number;
 }) {
   const [payload, setPayload] = useState<MobileChallenges | null>(null);
   const [selected, setSelected] = useState<ChallengeSnapshot | null>(null);
+  const [challengeSubpage, setChallengeSubpage] =
+    useState<"main" | "friends" | "campus">("main");
   const [friendQuery, setFriendQuery] = useState("");
   const [friendResults, setFriendResults] = useState<FriendSearchResult[]>([]);
   const [message, setMessage] = useState("");
@@ -2341,19 +2351,34 @@ function ChallengesScreen({
   const [showRules, setShowRules] = useState(false);
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
 
-  const load = () =>
-    getMobileChallenges(accessToken)
+  const load = (force = false) => {
+    if (
+      !force &&
+      cachedChallengesPayload?.accessToken === accessToken
+    ) {
+      setPayload(cachedChallengesPayload.payload);
+      return Promise.resolve();
+    }
+
+    return getMobileChallenges(accessToken)
       .then((nextPayload) => {
+        cachedChallengesPayload = { accessToken, payload: nextPayload };
         setPayload(nextPayload);
-        setSelected((current) => current ?? nextPayload.snapshots[0] ?? null);
       })
       .catch((error) =>
         setMessage(error instanceof Error ? error.message : "Unable to load challenges."),
       );
+  };
 
   useEffect(() => {
     void load();
   }, [accessToken]);
+
+  useEffect(() => {
+    if (refreshNonce > 0) {
+      void load(true);
+    }
+  }, [refreshNonce]);
 
   useEffect(() => {
     const normalizedSlug = initialSlug?.trim();
@@ -2401,7 +2426,7 @@ function ChallengesScreen({
     setMessage("");
     try {
       await joinChallenge(accessToken, slug);
-      await load();
+      await load(true);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to join challenge.");
     } finally {
@@ -2422,7 +2447,7 @@ function ChallengesScreen({
     setMessage("");
     try {
       await leaveChallenge(accessToken, slug);
-      await load();
+      await load(true);
       setMessage("Left challenge.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to leave challenge.");
@@ -2444,7 +2469,7 @@ function ChallengesScreen({
       await sendFriendRequest(accessToken, targetUserId);
       setFriendQuery("");
       setFriendResults([]);
-      await load();
+      await load(true);
       setMessage("Friend request sent.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to send friend request.");
@@ -2500,6 +2525,72 @@ function ChallengesScreen({
   const selectedAllowedSymbols = selected?.challenge?.allowed_symbols ?? [];
   const bestFriend = selected?.friendsLeaderboard.find((entry) => !entry.isCurrentUser);
 
+  if (challengeSubpage === "friends") {
+    return (
+      <View style={styles.stack}>
+        <Pressable onPress={() => setChallengeSubpage("main")} style={styles.iosBackButton}>
+          <Text style={styles.iosBackText}>{"<"} Challenges</Text>
+        </Pressable>
+        <View style={styles.webSection}>
+          <Text style={styles.tradePageTitle}>Friend leaderboard</Text>
+          <Text style={styles.cardCopy}>
+            Compare challenge equity and rank movement with friends.
+          </Text>
+        </View>
+        <PlainSection title="Top friends" meta="Challenge ranks">
+          {(selected?.friendsLeaderboard ?? firstLeaderboard).slice(0, 12).map((entry) => (
+            <WebListRow
+              detail={`${formatPercent(entry.gainLossPercent)} gain`}
+              key={`friend-page-${entry.rank}-${entry.displayName}`}
+              label={`#${entry.rank} ${entry.displayName}`}
+              value={entry.isCurrentUser ? "You" : formatCurrency(entry.totalEquity)}
+            />
+          ))}
+          {!(selected?.friendsLeaderboard ?? firstLeaderboard).length ? (
+            <EmptyState text="Friend ranks will appear after friends join." />
+          ) : null}
+        </PlainSection>
+      </View>
+    );
+  }
+
+  if (challengeSubpage === "campus") {
+    return (
+      <View style={styles.stack}>
+        <Pressable onPress={() => setChallengeSubpage("main")} style={styles.iosBackButton}>
+          <Text style={styles.iosBackText}>{"<"} Challenges</Text>
+        </Pressable>
+        <View style={styles.webSection}>
+          <Text style={styles.tradePageTitle}>Campus</Text>
+          <Text style={styles.cardCopy}>
+            Verify a college email to unlock private campus competitions.
+          </Text>
+        </View>
+        <PlainSection title="Campus access" meta={verifiedCampus ? "Verified" : "Locked"}>
+          <WebListRow
+            detail={verifiedCampus?.domain || "Use settings to verify a school email."}
+            label={verifiedCampus?.name || "No campus verified"}
+            value={verifiedCampus ? "Verified" : "Verify"}
+          />
+        </PlainSection>
+        <View style={styles.webSection}>
+          <Text style={styles.webTitle}>Campus challenges</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalRail}>
+            {browseRows
+              .find((category) => category.slug === "campus")
+              ?.snapshots.map((snapshot) => (
+                <ChallengeRailTile
+                  key={`campus-page-${snapshot.challenge?.id ?? snapshot.challenge?.slug}`}
+                  onPress={() => setSelected(snapshot)}
+                  snapshot={snapshot}
+                />
+              ))}
+          </ScrollView>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.stack}>
       <View style={styles.webSection}>
@@ -2508,6 +2599,20 @@ function ChallengesScreen({
           Compete in timed contests with separate bankrolls, leaderboards, and
           challenge-only trade logs.
         </Text>
+        <View style={styles.challengeQuickActions}>
+          <Pressable
+            onPress={() => setChallengeSubpage("friends")}
+            style={styles.challengeQuickButton}
+          >
+            <Text style={styles.challengeQuickText}>Friend leaderboard</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setChallengeSubpage("campus")}
+            style={styles.challengeQuickButton}
+          >
+            <Text style={styles.challengeQuickText}>Campus</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.webSection}>
@@ -2537,15 +2642,15 @@ function ChallengesScreen({
             <Text style={styles.webTitle}>Active challenges</Text>
             <Text style={styles.plainMeta}>{active.length} running</Text>
           </View>
-          <View style={styles.challengeActiveRows}>
-            {active.slice(0, 4).map((snapshot) => (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalRail}>
+            {active.slice(0, 8).map((snapshot) => (
               <ChallengeActiveRow
                 key={snapshot.challenge?.id ?? snapshot.challenge?.slug}
                 onPress={() => setSelected(snapshot)}
                 snapshot={snapshot}
               />
             ))}
-          </View>
+          </ScrollView>
         </View>
       ) : null}
 
@@ -3146,30 +3251,48 @@ function AccountScreen({
   isOnline,
   onHistoryLayout,
   onOpenTrade,
+  refreshNonce,
 }: {
   accessToken: string;
   isOnline: boolean;
   onHistoryLayout: (y: number) => void;
   onOpenTrade: (symbol: string) => void;
+  refreshNonce: number;
 }) {
   const [accountPayload, setAccountPayload] = useState<MobileAccount | null>(null);
   const [accountRange, setAccountRange] = useState<AccountRange>("1m");
   const [message, setMessage] = useState("");
   const [cashOutHolding, setCashOutHolding] = useState<MobileAccount["account"]["holdings"][number] | null>(null);
+  const [showAllHoldings, setShowAllHoldings] = useState(false);
+  const [showAllTrades, setShowAllTrades] = useState(false);
 
-  const load = () =>
-    getMobileAccount(accessToken)
+  const load = (force = false) => {
+    if (!force && cachedAccountPayload?.accessToken === accessToken) {
+      setAccountPayload(cachedAccountPayload.payload);
+      setMessage("");
+      return Promise.resolve();
+    }
+
+    return getMobileAccount(accessToken)
       .then((payload) => {
+        cachedAccountPayload = { accessToken, payload };
         setAccountPayload(payload);
         setMessage("");
       })
       .catch((error) =>
         setMessage(error instanceof Error ? error.message : "Unable to load account."),
       );
+  };
 
   useEffect(() => {
     void load();
   }, [accessToken]);
+
+  useEffect(() => {
+    if (refreshNonce > 0) {
+      void load(true);
+    }
+  }, [refreshNonce]);
 
   if (message && !accountPayload) {
     return <Notice title="Unable to load account" body={message} />;
@@ -3275,7 +3398,7 @@ function AccountScreen({
 
       <PlainSection title="Detailed holdings" meta={`${holdings.length} positions`}>
         {holdings.length ? (
-          holdings.map((holding) => {
+          holdings.slice(0, 5).map((holding) => {
             const symbol = holding.symbol?.toUpperCase() || "??";
             const value = getHoldingValue(holding);
             const allocation = securitiesValue > 0 ? (value / securitiesValue) * 100 : 0;
@@ -3325,7 +3448,37 @@ function AccountScreen({
         ) : (
           <EmptyState text="Bought stocks will appear here." />
         )}
+        {holdings.length > 5 ? (
+          <Pressable onPress={() => setShowAllHoldings(true)} style={styles.moreButton}>
+            <Text style={styles.moreButtonText}>More holdings</Text>
+          </Pressable>
+        ) : null}
       </PlainSection>
+
+      <RowsModal
+        isOpen={showAllHoldings}
+        onClose={() => setShowAllHoldings(false)}
+        title="All holdings"
+      >
+        {holdings.map((holding) => {
+          const symbol = holding.symbol?.toUpperCase() || "??";
+          return (
+            <Pressable
+              key={`all-holding-${holding.id ?? symbol}`}
+              onPress={() => {
+                setShowAllHoldings(false);
+                onOpenTrade(symbol);
+              }}
+            >
+              <WebListRow
+                detail={holding.company_name || "No company name"}
+                label={symbol}
+                value={formatCurrency(getHoldingValue(holding))}
+              />
+            </Pressable>
+          );
+        })}
+      </RowsModal>
 
       <CashOutModal
         accessToken={accessToken}
@@ -3335,7 +3488,7 @@ function AccountScreen({
         onComplete={() => {
           setMessage(`Cashed out ${cashOutHolding?.symbol ?? "position"}.`);
           setCashOutHolding(null);
-          void load();
+          void load(true);
         }}
       />
 
@@ -3345,7 +3498,7 @@ function AccountScreen({
       >
         <PlainSection title="Transaction history" meta={`${account.trades.length} trades`}>
           {account.trades.length ? (
-            account.trades.map((trade) => (
+            account.trades.slice(0, 5).map((trade) => (
               <Pressable
                 key={trade.id}
                 onPress={() => {
@@ -3366,8 +3519,39 @@ function AccountScreen({
           ) : (
             <EmptyState text="Trades will appear here." />
           )}
+          {account.trades.length > 5 ? (
+            <Pressable onPress={() => setShowAllTrades(true)} style={styles.moreButton}>
+              <Text style={styles.moreButtonText}>More transactions</Text>
+            </Pressable>
+          ) : null}
         </PlainSection>
       </View>
+
+      <RowsModal
+        isOpen={showAllTrades}
+        onClose={() => setShowAllTrades(false)}
+        title="All transactions"
+      >
+        {account.trades.map((trade) => (
+          <Pressable
+            key={`all-trade-${trade.id}`}
+            onPress={() => {
+              setShowAllTrades(false);
+              if (trade.symbol) onOpenTrade(trade.symbol);
+            }}
+          >
+            <WebListRow
+              detail={`${Number(trade.quantity ?? 0).toLocaleString()} sh at ${formatCurrency(
+                trade.price,
+              )}`}
+              label={`${trade.side === "sell" ? "Sold" : "Bought"} ${trade.symbol}`}
+              value={`${trade.side === "sell" ? "+" : "-"}${formatCurrency(
+                trade.total_amount,
+              )}`}
+            />
+          </Pressable>
+        ))}
+      </RowsModal>
 
       <FriendsFeaturePanel
         accessToken={accessToken}
@@ -3378,26 +3562,13 @@ function AccountScreen({
       <AchievementsFeaturePanel accessToken={accessToken} />
 
       <PlainSection title="Account notes" meta="Profile">
-        <WebListRow
-          detail="Current Supabase account"
-          label="User id"
-          value={accountPayload.user.id.slice(0, 8)}
-        />
-        <WebListRow
-          detail="Friendship records"
+        <SettingsInfoRow label="User id" value={accountPayload.user.id.slice(0, 8)} />
+        <SettingsInfoRow
           label="Connections"
           value={accountPayload.friendships.length.toLocaleString()}
         />
-        <WebListRow
-          detail="Open positions"
-          label="Holdings"
-          value={account.holdings.length.toLocaleString()}
-        />
-        <WebListRow
-          detail="Executed orders"
-          label="Trades"
-          value={account.trades.length.toLocaleString()}
-        />
+        <SettingsInfoRow label="Holdings" value={account.holdings.length.toLocaleString()} />
+        <SettingsInfoRow label="Trades" value={account.trades.length.toLocaleString()} />
       </PlainSection>
       {message ? <Text style={styles.messageText}>{message}</Text> : null}
     </View>
@@ -3723,6 +3894,7 @@ function FriendsFeaturePanel({
 
 function AchievementsFeaturePanel({ accessToken }: { accessToken: string }) {
   const [payload, setPayload] = useState<MobileAchievements | null>(null);
+  const [showAllAchievements, setShowAllAchievements] = useState(false);
   const unlocked = new Map(
     (payload?.earned ?? [])
       .filter((item) => item.achievement_id !== null)
@@ -3740,7 +3912,7 @@ function AchievementsFeaturePanel({ accessToken }: { accessToken: string }) {
       meta={`${unlocked.size}/${payload?.achievements.length ?? 0}`}
       title="Achievements"
     >
-      {(payload?.achievements ?? []).map((achievement) => {
+      {(payload?.achievements ?? []).slice(0, 5).map((achievement) => {
         const unlockedAt = unlocked.get(achievement.id);
 
         return (
@@ -3771,6 +3943,44 @@ function AchievementsFeaturePanel({ accessToken }: { accessToken: string }) {
         <EmptyState text="Run the MVP Supabase SQL script to seed achievements." />
       ) : null}
       {!payload ? <EmptyState text="Achievements are loading." /> : null}
+      {(payload?.achievements.length ?? 0) > 5 ? (
+        <Pressable onPress={() => setShowAllAchievements(true)} style={styles.moreButton}>
+          <Text style={styles.moreButtonText}>More achievements</Text>
+        </Pressable>
+      ) : null}
+      <RowsModal
+        isOpen={showAllAchievements}
+        onClose={() => setShowAllAchievements(false)}
+        title="All achievements"
+      >
+        {(payload?.achievements ?? []).map((achievement) => {
+          const unlockedAt = unlocked.get(achievement.id);
+
+          return (
+            <View
+              key={`all-achievement-${achievement.id}`}
+              style={[
+                styles.achievementRow,
+                !unlockedAt ? styles.achievementRowLocked : null,
+              ]}
+            >
+              <PixelIcon path={achievementIconPath(achievement.icon, achievement.slug)} size={36} />
+              <View style={styles.rowMain}>
+                <Text style={styles.rowLabel}>{achievement.name || "Achievement"}</Text>
+                <Text style={styles.rowDetail}>
+                  {achievement.description ||
+                    "Complete more account activity to unlock this."}
+                </Text>
+              </View>
+              <Text style={styles.achievementStatus}>
+                {unlockedAt
+                  ? `Unlocked ${new Date(unlockedAt).toLocaleDateString()}`
+                  : "Locked"}
+              </Text>
+            </View>
+          );
+        })}
+      </RowsModal>
     </PlainSection>
   );
 }
@@ -3872,7 +4082,7 @@ function SettingsScreen({
   const [campusEmail, setCampusEmail] = useState("");
   const [supportDocs, setSupportDocs] = useState<MobileSupportDocs | null>(null);
   const [supportDocsError, setSupportDocsError] = useState("");
-  const [selectedSupportDoc, setSelectedSupportDoc] = useState<SupportDocItem | null>(null);
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isEditingEmail, setIsEditingEmail] = useState(false);
   const [isEditingPassword, setIsEditingPassword] = useState(false);
@@ -3945,11 +4155,14 @@ function SettingsScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.webSection}>
-        <Text style={styles.webTitle}>Account settings</Text>
+        <Text style={styles.tradePageTitle}>Settings</Text>
         <Text style={styles.cardCopy}>{email}</Text>
         {!isOnline ? (
           <Text style={styles.messageText}>Settings actions are unavailable while offline.</Text>
         ) : null}
+        <Pressable onPress={() => void signOut()} style={styles.secondaryButton}>
+          <Text style={styles.secondaryButtonText}>Logout</Text>
+        </Pressable>
       </View>
 
       <PlainSection title="Account" meta="Security">
@@ -4275,51 +4488,17 @@ function SettingsScreen({
         }
       />
 
-      <PlainSection title="Support docs" meta="Browser modal">
-        {(supportDocs?.topLevel ?? []).length ? (
-          <View style={styles.supportDocsGroup}>
-            <Text style={styles.supportDocsGroupLabel}>Start here</Text>
-            {(supportDocs?.topLevel ?? []).map((doc) => (
-              <Pressable
-                key={doc.path}
-                onPress={() => setSelectedSupportDoc(doc)}
-              >
-                <WebListRow
-                  detail={doc.description || "Preview browser modal"}
-                  label={doc.title}
-                  value="Preview"
-                />
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        {supportDocs?.groups.map((group) => (
-          <View key={group.label} style={styles.supportDocsGroup}>
-            <Text style={styles.supportDocsGroupLabel}>{group.label}</Text>
-            {group.items.map((doc) => (
-              <Pressable
-                key={doc.path}
-                onPress={() => setSelectedSupportDoc(doc)}
-              >
-                <WebListRow
-                  detail={doc.description || "Preview browser modal"}
-                  label={doc.title}
-                  value="Preview"
-                />
-              </Pressable>
-            ))}
-          </View>
-        ))}
-        {!supportDocs && !supportDocsError ? (
-          <Text style={styles.emptyText}>Support docs are loading.</Text>
-        ) : null}
+      <PlainSection title="Support" meta="Native popup">
+        <Pressable onPress={() => setIsSupportOpen(true)} style={styles.moreButton}>
+          <Text style={styles.moreButtonText}>Launch support</Text>
+        </Pressable>
         {supportDocsError ? <Text style={styles.emptyText}>{supportDocsError}</Text> : null}
       </PlainSection>
 
-      <SupportBrowserModal
-        doc={selectedSupportDoc}
-        onClose={() => setSelectedSupportDoc(null)}
-        onOpen={(doc) => void openExternalUrl(`${stockzeoApiUrl}${doc.path}`)}
+      <SupportDocsModal
+        isOpen={isSupportOpen}
+        onClose={() => setIsSupportOpen(false)}
+        supportDocs={supportDocs}
       />
     </View>
   );
@@ -5325,32 +5504,6 @@ function OnboardingFlowModal({
     setOverLimitMessage("");
   }
 
-  function updateFundingInput(value: string) {
-    const parsed = Number(value);
-    setFundingInput(value);
-
-    if (Number.isFinite(parsed) && parsed > 1000) {
-      setFundingInput("1000");
-      setOverLimitMessage(
-        "Start with $1,000 for now. You can add more virtual cash later.",
-      );
-      return;
-    }
-
-    setOverLimitMessage("");
-  }
-
-  function settleFundingInput() {
-    const parsed = Number(fundingInput);
-
-    if (!Number.isFinite(parsed) || parsed < 1) {
-      setFundingInput("1");
-      return;
-    }
-
-    setFundingInput(String(Math.min(1000, Math.round(parsed))));
-  }
-
   async function finish() {
     if (!isOnline) {
       setError("Onboarding updates are unavailable while offline.");
@@ -5393,29 +5546,32 @@ function OnboardingFlowModal({
         </Text>
 
         <View style={styles.onboardingHeader}>
-          <Text style={styles.onboardingBrand}>StockZeo</Text>
+          <Image
+            resizeMode="contain"
+            source={require("../assets/logo.png")}
+            style={styles.onboardingLogo}
+          />
           <Pressable disabled={saving} onPress={finish} style={styles.onboardingSkip}>
             <Text style={styles.onboardingSkipText}>Skip setup</Text>
           </Pressable>
         </View>
 
         <View style={styles.onboardingBody}>
-          <PixelIcon path={activeStep.icon} size={92} />
+          {activeStep.label === "Welcome" ? (
+            <Image
+              resizeMode="contain"
+              source={require("../assets/logo.png")}
+              style={styles.onboardingHeroLogo}
+            />
+          ) : (
+            <PixelIcon path={activeStep.icon} size={92} />
+          )}
           <Text style={styles.onboardingTitle}>{activeStep.title}</Text>
           <Text style={styles.onboardingCopy}>{activeStep.body}</Text>
 
           {activeStep.label === "Add cash" ? (
             <View style={styles.onboardingExample}>
               <Text style={styles.modalLabel}>Starting cash</Text>
-              <TextInput
-                keyboardType="number-pad"
-                onBlur={settleFundingInput}
-                onChangeText={updateFundingInput}
-                placeholder="1000"
-                placeholderTextColor="#8D99AD"
-                style={styles.modalInput}
-                value={fundingInput}
-              />
               <View style={styles.onboardingPresetRow}>
                 {[100, 250, 500, 1000].map((amount) => (
                   <Pressable
@@ -5432,7 +5588,7 @@ function OnboardingFlowModal({
                         fundingAmount === amount ? styles.onboardingPresetTextActive : null,
                       ]}
                     >
-                      {formatCurrency(amount)}
+                      {formatWholeCurrency(amount)}
                     </Text>
                   </Pressable>
                 ))}
@@ -5569,51 +5725,56 @@ function DeleteAccountModal({
   );
 }
 
-function SupportBrowserModal({
-  doc,
+function SupportDocsModal({
+  isOpen,
   onClose,
-  onOpen,
+  supportDocs,
 }: {
-  doc: SupportDocItem | null;
+  isOpen: boolean;
   onClose: () => void;
-  onOpen: (doc: SupportDocItem) => void;
+  supportDocs: MobileSupportDocs | null;
 }) {
+  const topLevel = supportDocs?.topLevel ?? [];
+
   return (
-    <Modal animationType="fade" transparent visible={Boolean(doc)}>
-      <View style={styles.modalScrim}>
+    <Modal animationType="slide" onRequestClose={onClose} transparent visible={isOpen}>
+      <SafeAreaView style={styles.modalScrim}>
         <View style={styles.supportBrowserModal}>
           <View style={styles.modalHeader}>
             <View style={styles.rowMain}>
-              <Text style={styles.modalEyebrow}>Support browser</Text>
-              <Text style={styles.modalTitle}>{doc?.title ?? "Support doc"}</Text>
+              <Text style={styles.modalTitle}>Support</Text>
+              <Text style={styles.modalHelp}>StockZeo support docs</Text>
             </View>
             <Pressable onPress={onClose} style={styles.modalClose}>
               <Text style={styles.modalCloseText}>x</Text>
             </Pressable>
           </View>
-          <Text style={styles.modalHelp}>
-            {doc?.description || "Open this StockZeo support article in the browser."}
-          </Text>
-          <Text numberOfLines={2} style={styles.supportBrowserUrl}>
-            {doc ? `${stockzeoApiUrl}${doc.path}` : ""}
-          </Text>
-          <View style={styles.modalActions}>
-            <Pressable onPress={onClose} style={styles.modalCancel}>
-              <Text style={styles.modalCancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              disabled={!doc}
-              onPress={() => {
-                if (doc) onOpen(doc);
-                onClose();
-              }}
-              style={[styles.modalSubmit, !doc ? styles.disabled : null]}
-            >
-              <Text style={styles.modalSubmitText}>Open in browser</Text>
-            </Pressable>
-          </View>
+          <ScrollView contentContainerStyle={styles.modalRows}>
+            {topLevel.map((doc) => (
+              <WebListRow
+                detail={doc.description || doc.path}
+                key={`support-top-${doc.path}`}
+                label={doc.title}
+                value=""
+              />
+            ))}
+            {supportDocs?.groups.map((group) => (
+              <View key={`support-group-${group.label}`} style={styles.supportDocsGroup}>
+                <Text style={styles.supportDocsGroupLabel}>{group.label}</Text>
+                {group.items.map((doc) => (
+                  <WebListRow
+                    detail={doc.description || doc.path}
+                    key={`support-doc-${doc.path}`}
+                    label={doc.title}
+                    value=""
+                  />
+                ))}
+              </View>
+            ))}
+            {!supportDocs ? <EmptyState text="Support docs are loading." /> : null}
+          </ScrollView>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -6135,11 +6296,11 @@ function MiniChart({ points }: { points: number[] }) {
 
 const styles = StyleSheet.create({
   root: {
-    backgroundColor: "#0F1B2D",
+    backgroundColor: "#0B1426",
     flex: 1,
   },
   nativeShell: {
-    backgroundColor: "#0F1B2D",
+    backgroundColor: "#0B1426",
     flex: 1,
   },
   nativeTopBar: {
@@ -6159,6 +6320,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     height: 24,
     width: 24,
+  },
+  nativeBrandLogoWide: {
+    height: 32,
+    width: 142,
   },
   nativeBrandText: {
     color: "#FFFFFF",
@@ -6744,16 +6909,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   dashboardRangeRail: {
-    backgroundColor: "rgba(0, 0, 0, 0.2)",
+    backgroundColor: "transparent",
     borderRadius: 999,
     flexDirection: "row",
     gap: 4,
-    padding: 4,
+    paddingVertical: 2,
   },
   stockRangeRail: {
-    backgroundColor: "rgba(0, 0, 0, 0.2)",
+    backgroundColor: "transparent",
     borderRadius: 999,
-    padding: 4,
+    paddingVertical: 2,
   },
   stockRangeRailContent: {
     gap: 4,
@@ -6764,7 +6929,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   activeRangeSegment: {
-    backgroundColor: "#579EBF",
+    backgroundColor: "#5EE9B4",
   },
   rangeText: {
     color: "#A1A1AA",
@@ -6782,7 +6947,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   securitiesValue: {
-    color: "rgba(94, 233, 180, 0.6)",
+    color: "#5EE9B4",
     fontSize: 48,
     fontWeight: "600",
     letterSpacing: 0,
@@ -6792,6 +6957,15 @@ const styles = StyleSheet.create({
     color: "#5EE9B4",
     fontSize: 24,
     fontWeight: "600",
+  },
+  stockCompanyName: {
+    color: "#AEB7C8",
+    fontSize: 15,
+    fontWeight: "700",
+    lineHeight: 20,
+  },
+  stockHeaderGroup: {
+    gap: 0,
   },
   accountValue: {
     color: "#1D8B6B",
@@ -6892,6 +7066,21 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "900",
   },
+  moreButton: {
+    alignItems: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 48,
+    justifyContent: "center",
+    marginTop: 10,
+  },
+  moreButtonText: {
+    color: "#E4E4E7",
+    fontSize: 14,
+    fontWeight: "900",
+  },
   allocationTrack: {
     backgroundColor: "rgba(255, 255, 255, 0.1)",
     height: 8,
@@ -6906,9 +7095,9 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   featuredChallengeCard: {
-    backgroundColor: "rgba(255, 255, 255, 0.025)",
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
     borderColor: "rgba(255, 255, 255, 0.1)",
-    borderRadius: 16,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     gap: 16,
     minHeight: 248,
@@ -6942,24 +7131,48 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   challengeActiveRow: {
-    borderBottomColor: "rgba(255, 255, 255, 0.07)",
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
     gap: 10,
-    paddingVertical: 16,
+    marginRight: 14,
+    padding: 16,
+    width: 260,
   },
   challengeBrowseStack: {
     gap: 8,
   },
   challengeRailTile: {
-    backgroundColor: "#111A2B",
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
     borderColor: "rgba(255, 255, 255, 0.1)",
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: "space-between",
     marginRight: 12,
     minHeight: 190,
     padding: 16,
     width: 240,
+  },
+  challengeQuickActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  challengeQuickButton: {
+    alignItems: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  challengeQuickText: {
+    color: "#E4E4E7",
+    fontSize: 13,
+    fontWeight: "900",
   },
   challengeIconBox: {
     alignItems: "center",
@@ -7623,6 +7836,14 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: "900",
   },
+  onboardingLogo: {
+    height: 34,
+    width: 150,
+  },
+  onboardingHeroLogo: {
+    height: 96,
+    width: 240,
+  },
   onboardingSkip: {
     borderRadius: 6,
     paddingHorizontal: 12,
@@ -7706,7 +7927,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   activeSegment: {
-    backgroundColor: "#579EBF",
+    backgroundColor: "#5EE9B4",
   },
   segmentText: {
     color: "#A1A1AA",
@@ -8009,7 +8230,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   tabSafeArea: {
-    backgroundColor: "#07101F",
+    backgroundColor: "#141D2F",
     borderTopColor: "rgba(255, 255, 255, 0.1)",
     borderTopWidth: StyleSheet.hairlineWidth,
   },

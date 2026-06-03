@@ -115,7 +115,6 @@ export default function OnboardingModal({
   const [activeIndex, setActiveIndex] = useState(() => getStoredProgressIndex());
   const [direction, setDirection] = useState(1);
   const [fundingAmount, setFundingAmount] = useState(defaultStartingCash);
-  const [fundingInput, setFundingInput] = useState(String(defaultStartingCash));
   const [overLimitMessage, setOverLimitMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
@@ -147,31 +146,7 @@ export default function OnboardingModal({
     const nextAmount = Math.max(1, Math.min(maxStartingCash, Math.round(amount)));
 
     setFundingAmount(nextAmount);
-    setFundingInput(String(nextAmount));
     setOverLimitMessage(amount > maxStartingCash ? overLimitCopy : "");
-  }
-
-  function updateFundingInput(value: string) {
-    setFundingInput(value);
-
-    if (value === "") {
-      setOverLimitMessage("");
-      return;
-    }
-
-    const parsedValue = Number(value);
-
-    if (!Number.isFinite(parsedValue)) {
-      return;
-    }
-
-    setCash(parsedValue);
-  }
-
-  function settleFundingInput() {
-    if (fundingInput === "") {
-      setCash(1);
-    }
   }
 
   async function completeOnboarding() {
@@ -293,11 +268,8 @@ export default function OnboardingModal({
 
                     <StepExample
                       fundingAmount={fundingAmount}
-                      fundingInput={fundingInput}
                       id={activeStep.id}
-                      onCashChange={updateFundingInput}
                       onCashPreset={setCash}
-                      onCashSettle={settleFundingInput}
                       overLimitMessage={overLimitMessage}
                     />
                   </motion.section>
@@ -384,42 +356,21 @@ function StepRail({
 
 function StepExample({
   fundingAmount,
-  fundingInput,
   id,
-  onCashChange,
   onCashPreset,
-  onCashSettle,
   overLimitMessage,
 }: {
   fundingAmount: number;
-  fundingInput: string;
   id: StepId;
-  onCashChange: (value: string) => void;
   onCashPreset: (amount: number) => void;
-  onCashSettle: () => void;
   overLimitMessage: string;
 }) {
   if (id === "cash") {
     return (
       <div className="mt-10 border-t border-white/10 pt-7">
-        <label className="text-sm font-medium text-[#93A3BD]" htmlFor="onboarding-cash">
+        <p className="text-sm font-medium text-[#93A3BD]">
           Starting virtual cash
-        </label>
-        <div className="mt-3 flex items-center rounded-lg border border-white/15 bg-white/[0.025] px-4 focus-within:border-[#11B982]">
-          <span className="text-xl text-[#72849F]">$</span>
-          <input
-            aria-describedby={overLimitMessage ? "onboarding-cash-error" : "onboarding-cash-note"}
-            className="w-full bg-transparent px-2 py-4 text-2xl font-semibold text-white outline-none"
-            id="onboarding-cash"
-            inputMode="numeric"
-            max={maxStartingCash}
-            min="1"
-            onBlur={onCashSettle}
-            onChange={(event) => onCashChange(event.target.value)}
-            type="number"
-            value={fundingInput}
-          />
-        </div>
+        </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {[100, 250, 500, 1000].map((amount) => (
             <button
