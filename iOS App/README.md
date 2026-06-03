@@ -22,6 +22,16 @@ npm run ios:device
 
 Local free provisioning requires a Mac with Xcode, your iPhone plugged in by USB, Developer Mode enabled on the iPhone, and your Apple ID selected as a personal team in Xcode if prompted. It is best for personal testing only; the app may need to be rebuilt/reinstalled periodically and it is not a team distribution/TestFlight path.
 
+If `npm run ios:device` stops with `No code signing certificates are available to use`, open Xcode once and create the free signing identity:
+
+1. Open `ios/Stockzeo.xcworkspace` in Xcode.
+2. Go to Xcode `Settings` > `Accounts` and add your Apple ID.
+3. Select the `Stockzeo` project, then the `Stockzeo` app target.
+4. In `Signing & Capabilities`, enable `Automatically manage signing`.
+5. Pick your personal Apple ID team.
+6. Change the bundle identifier if Xcode says `com.stockzeo.ios` is unavailable.
+7. Build once from Xcode or rerun `npm run ios:device`.
+
 After the EAS build is installed on your iPhone, start Metro for the development client:
 
 ```sh

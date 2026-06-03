@@ -5,8 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "expo start",
-    "ios": "expo run:ios",
-    "ios:device": "expo run:ios --device",
+    "ios": "node scripts/patch-ios-space-paths.mjs && expo run:ios",
+    "ios:device": "node scripts/patch-ios-space-paths.mjs && expo run:ios --device",
     "android": "expo run:android",
     "web": "expo start --web",
     "dev": "expo start --dev-client",

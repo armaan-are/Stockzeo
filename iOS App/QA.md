@@ -21,6 +21,7 @@ npm run ios:device
 ```
 
 - Local free provisioning requires a Mac with Xcode, the iPhone connected by USB, iOS Developer Mode enabled, and a personal Apple ID/team selected if Xcode prompts for signing.
+- If local device install fails with `No code signing certificates are available to use`, open `ios/Stockzeo.xcworkspace` in Xcode, add your Apple ID under `Settings` > `Accounts`, enable automatic signing for the `Stockzeo` target, select your personal team, and rerun `npm run ios:device`.
 - If using a local web API from the iPhone, set `EXPO_PUBLIC_STOCKZEO_API_URL` to the Mac's LAN IP, not `127.0.0.1`.
 - Run the authenticated API smoke with a real QA account:
 
