@@ -35,10 +35,10 @@ If `npm run ios:device` stops with `No code signing certificates are available t
 After the EAS build is installed on your iPhone, start Metro for the development client:
 
 ```sh
-EXPO_PUBLIC_STOCKZEO_API_URL=https://your-stockzeo-domain.com npm run dev:lan
+EXPO_PUBLIC_STOCKZEO_API_URL=https://stockzeo.armaanare4.workers.dev npm run dev:lan
 ```
 
-Then scan the QR code with the iPhone Camera app or open it from the StockZeo development client. If you are using a local web API from your iPhone, `127.0.0.1` will not work because it points at the phone; use your Mac's LAN IP address, for example `http://192.168.1.20:3000`, or use a deployed HTTPS URL.
+Then scan the QR code with the iPhone Camera app or open it from the StockZeo development client. The app defaults to the current public Worker API, `https://stockzeo.armaanare4.workers.dev`. If you are using a local web API from your iPhone, `127.0.0.1` will not work because it points at the phone; use your Mac's LAN IP address, for example `http://192.168.1.20:3000`, or use a deployed HTTPS URL.
 
 For simulator-only local development:
 
@@ -57,7 +57,7 @@ npm start
 - `src/App.tsx` owns the native login, tab shell, dashboard, trade, challenges, account, and settings surfaces.
 - `src/lib/stockzeo.ts` owns Supabase mobile auth and mobile API calls.
 - `src/lib/types.ts` owns native-facing mobile API types.
-- `src/config.ts` resolves the API URL from `EXPO_PUBLIC_STOCKZEO_API_URL`.
+- `src/config.ts` resolves the API URL from `EXPO_PUBLIC_STOCKZEO_API_URL` or `EXPO_PUBLIC_STOCKZEO_WEB_URL`, falling back to the current public Worker URL.
 
 ## Parity Rules
 

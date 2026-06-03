@@ -10,7 +10,7 @@ Use this checklist before marking the iOS port complete. Keep screenshots, comma
 ```sh
 cd "iOS App"
 npm run build:ios:dev
-EXPO_PUBLIC_STOCKZEO_API_URL="https://your-stockzeo-domain.com" npm run dev:lan
+EXPO_PUBLIC_STOCKZEO_API_URL="https://stockzeo.armaanare4.workers.dev" npm run dev:lan
 ```
 
 - Without a paid Apple Developer Program account, use local Xcode/free provisioning for personal device testing:

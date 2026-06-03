@@ -3,8 +3,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
+const publicReleaseOrigin = "https://stockzeo.armaanare4.workers.dev";
+const localDevOrigins = ["localhost:3000", "127.0.0.1:3000", "192.168.1.202"];
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: localDevOrigins,
   turbopack: {
     root: projectRoot,
   },
@@ -18,6 +21,7 @@ const nextConfig: NextConfig = {
     if (supabaseUrl) {
       connectSources.push(supabaseUrl);
     }
+    connectSources.push(publicReleaseOrigin, "http://localhost:3000", "http://127.0.0.1:3000");
 
     const csp = [
       "default-src 'self'",
@@ -54,7 +58,3 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
-
-module.exports = {
-  allowedDevOrigins: ['192.168.1.202'],
-}

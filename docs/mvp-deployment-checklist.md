@@ -4,7 +4,7 @@
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `NEXT_PUBLIC_SITE_URL`
+- `NEXT_PUBLIC_SITE_URL` (`https://stockzeo.armaanare4.workers.dev` for the current public Worker; update this when the permanent domain goes live)
 - `FINNHUB_API_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` (server secret only; never expose to client code)
 - `RESEND_API_KEY` (server secret for secondary campus email verification)
@@ -23,8 +23,18 @@
 - Confirm `aa220759@icloud.com` exists in `admin_roles`.
 - Configure Google OAuth provider.
 - Configure Apple OAuth provider.
-- Add production redirect URL: `/auth/callback`.
-- Add password reset redirect URL: `/auth/callback?next=/reset-password`.
+- Add the current public site URL to Supabase Auth Site URL and redirect allow list:
+  `https://stockzeo.armaanare4.workers.dev`.
+- Add local development redirect URLs:
+  `http://localhost:3000/auth/callback`,
+  `http://localhost:3000/auth/callback?next=/reset-password`,
+  `http://127.0.0.1:3000/auth/callback`, and
+  `http://127.0.0.1:3000/auth/callback?next=/reset-password`.
+- Add production redirect URLs:
+  `https://stockzeo.armaanare4.workers.dev/auth/callback` and
+  `https://stockzeo.armaanare4.workers.dev/auth/callback?next=/reset-password`.
+- When the public URL changes, add the new domain's `/auth/callback` and
+  `/auth/callback?next=/reset-password` URLs before removing the Worker URL.
 - Schedule a weekday Cloudflare Cron HTTP call every 15 minutes to
   `POST /api/internal/challenges/settle` with
   `Authorization: Bearer <CHALLENGE_SETTLEMENT_SECRET>`.

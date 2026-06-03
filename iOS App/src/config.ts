@@ -1,4 +1,4 @@
-const DEFAULT_API_URL = "http://127.0.0.1:3000";
+const DEFAULT_API_URL = "https://stockzeo.armaanare4.workers.dev";
 const DEFAULT_SUPABASE_URL = "https://melrxkautgzrnjonhjuh.supabase.co";
 const DEFAULT_SUPABASE_ANON_KEY =
   "sb_publishable_6H2OqhKPG9mFi7SXTDj7Ng_eSEzMLeS";

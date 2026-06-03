@@ -1,5 +1,6 @@
 "use server";
 
+import { createAppUrl, getRequestAppOrigin } from "@/lib/app-url";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { createCampusVerificationRequest } from "@/lib/campus/account";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -187,12 +188,9 @@ export async function sendPasswordReset(
     }
 
     const requestHeaders = await headers();
-    const origin =
-      requestHeaders.get("origin") ??
-      process.env.NEXT_PUBLIC_SITE_URL ??
-      "http://localhost:3000";
+    const origin = getRequestAppOrigin(requestHeaders);
     const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-      redirectTo: `${new URL(origin).origin}/auth/callback?next=/reset-password`,
+      redirectTo: createAppUrl("/auth/callback?next=/reset-password", origin),
     });
 
     if (error) {
@@ -230,11 +228,11 @@ export async function requestCampusVerification(
       campusEmail
     );
     const requestHeaders = await headers();
-    const origin =
-      requestHeaders.get("origin") ??
-      process.env.NEXT_PUBLIC_SITE_URL ??
-      "http://localhost:3000";
-    const verifyUrl = `${new URL(origin).origin}/api/campus/verify?token=${encodeURIComponent(token)}`;
+    const origin = getRequestAppOrigin(requestHeaders);
+    const verifyUrl = createAppUrl(
+      `/api/campus/verify?token=${encodeURIComponent(token)}`,
+      origin
+    );
     const response = await fetch("https://api.resend.com/emails", {
       body: JSON.stringify({
         from,

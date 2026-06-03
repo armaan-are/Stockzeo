@@ -2,6 +2,7 @@
 
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { awardAchievement } from "@/lib/achievements/engine";
+import { createAppUrl, getRequestAppOrigin } from "@/lib/app-url";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { assertRateLimit } from "@/lib/security/rate-limit";
 import { sanitizeReturnPath } from "@/lib/security/request";
@@ -303,15 +304,12 @@ export async function signInWithProvider(formData: FormData) {
   }
 
   const requestHeaders = await headers();
-  const origin =
-    requestHeaders.get("origin") ??
-    process.env.NEXT_PUBLIC_SITE_URL ??
-    "http://localhost:3000";
+  const origin = getRequestAppOrigin(requestHeaders);
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {
-      redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
+      redirectTo: createAppUrl(`/auth/callback?next=${encodeURIComponent(next)}`, origin),
     },
   });
 

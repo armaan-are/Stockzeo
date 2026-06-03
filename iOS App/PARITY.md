@@ -28,7 +28,7 @@ Physical iPhone testing uses a StockZeo development client, not Expo Go:
 ```sh
 cd "iOS App"
 npm run build:ios:dev
-EXPO_PUBLIC_STOCKZEO_API_URL="https://your-stockzeo-domain.com" npm run dev:lan
+EXPO_PUBLIC_STOCKZEO_API_URL="https://stockzeo.armaanare4.workers.dev" npm run dev:lan
 ```
 
 Scan the QR code into the installed StockZeo development client. If the API is local, use the Mac's LAN IP in `EXPO_PUBLIC_STOCKZEO_API_URL`; `127.0.0.1` points at the iPhone.

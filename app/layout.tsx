@@ -1,4 +1,5 @@
 import SiteFooter from "@/components/site-footer";
+import { getConfiguredAppOrigin } from "@/lib/app-url";
 import type { Metadata } from "next";
 import { Manrope, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
@@ -18,8 +19,19 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getConfiguredAppOrigin()),
   title: "Stockzeo",
   description: "Paper trading for the masses",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    description: "Paper trading for the masses",
+    siteName: "Stockzeo",
+    title: "Stockzeo",
+    type: "website",
+    url: "/",
+  },
 };
 
 export default function RootLayout({
