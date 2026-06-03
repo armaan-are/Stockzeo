@@ -30,7 +30,7 @@ import Svg, {
   Text as SvgText,
 } from "react-native-svg";
 
-import { stockzeoApiUrl } from "./config";
+import { stockzeoApiSource, stockzeoApiUrl } from "./config";
 import {
   completeOnboarding,
   completeOAuthFromUrl,
@@ -83,6 +83,10 @@ import type {
 } from "./lib/types";
 
 void SplashScreen.preventAutoHideAsync();
+
+console.log(
+  `[StockZeo iOS] API endpoint: ${stockzeoApiUrl} (${stockzeoApiSource})`,
+);
 
 type TabKey = "dashboard" | "trade" | "challenges" | "account" | "settings";
 type SupportDocItem = MobileSupportDocs["groups"][number]["items"][number];
@@ -141,6 +145,12 @@ type DashboardRange = (typeof dashboardRanges)[number]["value"];
 const currency = new Intl.NumberFormat("en-US", {
   currency: "USD",
   maximumFractionDigits: 2,
+  style: "currency",
+});
+
+const wholeCurrency = new Intl.NumberFormat("en-US", {
+  currency: "USD",
+  maximumFractionDigits: 0,
   style: "currency",
 });
 
@@ -265,6 +275,11 @@ async function getNetInfoModule() {
 function formatCurrency(value: unknown) {
   const numeric = Number(value ?? 0);
   return currency.format(Number.isFinite(numeric) ? numeric : 0);
+}
+
+function formatWholeCurrency(value: unknown) {
+  const numeric = Number(value ?? 0);
+  return wholeCurrency.format(Number.isFinite(numeric) ? numeric : 0);
 }
 
 function formatCompactCurrency(value: unknown) {
@@ -443,6 +458,7 @@ export default function App() {
     email: string;
     message: string;
   } | null>(null);
+  const [pendingAccountHistoryScroll, setPendingAccountHistoryScroll] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [tradeSymbol, setTradeSymbol] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -451,7 +467,7 @@ export default function App() {
   const setupAccessTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
-    void setNativeBackgroundColor("#05070D");
+    void setNativeBackgroundColor("#0F1B2D");
 
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
@@ -594,9 +610,9 @@ export default function App() {
     setActiveTab("trade");
   };
 
-  const openChallenges = (slug?: string | null) => {
-    setChallengeSlug(slug?.trim() || null);
-    setActiveTab("challenges");
+  const openAccountHistory = () => {
+    setPendingAccountHistoryScroll(true);
+    setActiveTab("account");
   };
 
   if (booting) {
@@ -644,6 +660,11 @@ export default function App() {
   return (
     <AppFrame>
       <View style={styles.nativeShell}>
+        <NativeTopBar
+          onOpenSettings={() => {
+            setActiveTab("settings");
+          }}
+        />
         <ScrollView
           ref={shellScrollRef}
           contentContainerStyle={styles.screenContent}
@@ -664,12 +685,8 @@ export default function App() {
               error={dashboardError}
               isOnline={isOnline}
               onAccountChange={() => void loadDashboard()}
-              onNavigateChallenges={openChallenges}
               onNavigateTrade={openTrade}
-              onSignOut={() => void signOut()}
-              onScrollToActivity={() => {
-                shellScrollRef.current?.scrollToEnd({ animated: true });
-              }}
+              onOpenAccountHistory={openAccountHistory}
             />
           ) : null}
           {activeTab === "trade" ? (
@@ -701,6 +718,16 @@ export default function App() {
             <AccountScreen
               accessToken={session.access_token}
               isOnline={isOnline}
+              onHistoryLayout={(y) => {
+                if (!pendingAccountHistoryScroll) return;
+                setPendingAccountHistoryScroll(false);
+                requestAnimationFrame(() => {
+                  shellScrollRef.current?.scrollTo({
+                    animated: true,
+                    y: Math.max(0, y - 18),
+                  });
+                });
+              }}
               onOpenTrade={openTrade}
             />
           ) : null}
@@ -726,6 +753,20 @@ function AppFrame({ children }: { children: React.ReactNode }) {
         {children}
       </SafeAreaView>
     </SafeAreaProvider>
+  );
+}
+
+function NativeTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
+  return (
+    <View style={styles.nativeTopBar}>
+      <View style={styles.nativeBrandLockup}>
+        <Image source={require("../assets/icon.png")} style={styles.nativeBrandLogo} />
+        <Text style={styles.nativeBrandText}>StockZeo</Text>
+      </View>
+      <Pressable onPress={onOpenSettings} style={styles.nativeSettingsButton}>
+        <PixelIcon path="/icons/stockzeo-pixel/sidebar-settings.png" size={22} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -888,6 +929,9 @@ function LoginScreen({
         <Text style={styles.loginCopy}>
           Sign in to your StockZeo account and continue from the same portfolio,
           trades, and challenges.
+        </Text>
+        <Text style={styles.apiEndpointText}>
+          Data endpoint: {stockzeoApiUrl}
         </Text>
       </View>
 
@@ -1260,10 +1304,8 @@ function DashboardScreen({
   error,
   isOnline,
   onAccountChange,
-  onNavigateChallenges,
   onNavigateTrade,
-  onScrollToActivity,
-  onSignOut,
+  onOpenAccountHistory,
 }: {
   accessToken: string;
   dashboard: MobileDashboard | null;
@@ -1271,10 +1313,8 @@ function DashboardScreen({
   error: string;
   isOnline: boolean;
   onAccountChange: () => void;
-  onNavigateChallenges: (slug?: string | null) => void;
   onNavigateTrade: (symbol?: string) => void;
-  onScrollToActivity: () => void;
-  onSignOut: () => void;
+  onOpenAccountHistory: () => void;
 }) {
   const portfolio = dashboard?.account.portfolio;
   const holdings = dashboard?.account.holdings ?? [];
@@ -1294,6 +1334,7 @@ function DashboardScreen({
   const [cashOutHolding, setCashOutHolding] =
     useState<MobileDashboard["account"]["holdings"][number] | null>(null);
   const [isAddCashOpen, setIsAddCashOpen] = useState(false);
+  const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [selectedRange, setSelectedRange] = useState<DashboardRange>("1m");
   const [customFrom, setCustomFrom] = useState(() => {
@@ -1303,10 +1344,6 @@ function DashboardScreen({
   });
   const [customTo, setCustomTo] = useState(() => formatDateInput(new Date()));
   const showOnboarding = dashboard?.profile?.has_completed_onboarding === false;
-  const cashOutTarget =
-    [...holdings].sort(
-      (left, right) => getHoldingValue(right) - getHoldingValue(left),
-    )[0] ?? null;
   const dashboardPerformancePoints = dashboard
     ? getDashboardPerformancePoints({
         customFrom,
@@ -1342,9 +1379,6 @@ function DashboardScreen({
           {getGreeting()}
           {firstName ? `, ${firstName}` : ""}
         </Text>
-        <Pressable onPress={onSignOut} style={styles.logoutButton}>
-          <Text style={styles.logoutText}>Logout</Text>
-        </Pressable>
       </View>
 
       <OnboardingFlowModal
@@ -1358,16 +1392,10 @@ function DashboardScreen({
         }}
       />
 
-      <Pressable onPress={() => onNavigateTrade()} style={styles.webSearch}>
-        <Text style={styles.searchFallback}>S</Text>
-        <Text style={styles.searchText}>Search stocks</Text>
-      </Pressable>
-
       <View style={styles.webSection}>
         <View style={styles.webSectionHeader}>
           <View>
             <Text style={styles.webTitle}>My Performance</Text>
-            <Text style={styles.refreshText}>Updated from live account data</Text>
           </View>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -1454,7 +1482,7 @@ function DashboardScreen({
           </View>
         </View>
         <View style={styles.webMetricGrid}>
-          <WebMetric label="Bank account" value={formatCurrency(cash)} />
+          <WebMetric label="Cash" value={formatCurrency(cash)} />
           <WebMetric label="Total account" value={formatCurrency(accountBalance)} />
         </View>
       </View>
@@ -1475,19 +1503,12 @@ function DashboardScreen({
           <ActionTile
             icon="/icons/stockzeo-pixel/action-withdraw.png"
             label="Withdraw"
-            onPress={() => {
-              if (!cashOutTarget) {
-                setActionMessage("Buy a stock before cashing out a position.");
-                return;
-              }
-
-              setCashOutHolding(cashOutTarget);
-            }}
+            onPress={() => setIsWithdrawOpen(true)}
           />
           <ActionTile
             icon="/icons/stockzeo-pixel/action-history.png"
             label="History"
-            onPress={onScrollToActivity}
+            onPress={onOpenAccountHistory}
           />
         </View>
         {actionMessage ? <Text style={styles.messageText}>{actionMessage}</Text> : null}
@@ -1549,6 +1570,19 @@ function DashboardScreen({
         }}
       />
 
+      <WithdrawModal
+        accessToken={accessToken}
+        holdings={holdings}
+        isOnline={isOnline}
+        isOpen={isWithdrawOpen}
+        onClose={() => setIsWithdrawOpen(false)}
+        onComplete={(symbol) => {
+          setActionMessage(`Cashed out ${symbol}.`);
+          setIsWithdrawOpen(false);
+          onAccountChange();
+        }}
+      />
+
       <PlainSection title="Recent activity" meta="Latest trades">
         {trades.length ? (
           trades.slice(0, 4).map((trade) => (
@@ -1572,14 +1606,8 @@ function DashboardScreen({
         )}
       </PlainSection>
 
-      <DashboardUtilityRail
+      <DashboardCollectiblesRail
         achievements={dashboard.achievements ?? []}
-        challengeAccounts={dashboard.challengeAccounts}
-        challengeRanks={dashboard.challengeRanks ?? []}
-        dashboardMovers={dashboard.dashboardMovers ?? []}
-        holdings={holdings}
-        onNavigateChallenges={onNavigateChallenges}
-        onNavigateTrade={onNavigateTrade}
         userAchievements={dashboard.userAchievements ?? []}
       />
     </View>
@@ -1738,7 +1766,6 @@ function TradeScreen({
   const accountCash = challengeTarget?.account?.cash_balance ?? dashboard?.account.portfolio?.cash_balance;
   const accountTotal = challengeTarget?.account?.total_value ?? dashboard?.account.portfolio?.total_value;
   const discoveryHoldings = challengeTarget?.holdings ?? dashboard?.account.holdings ?? [];
-  const discoveryTrades = challengeTarget?.trades ?? dashboard?.account.trades ?? [];
   const discoveryAccountBalance = Number(accountCash ?? 0) + Number(accountTotal ?? 0);
   const challengePosition = challengeTarget?.holdings.find(
     (holding) => holding.symbol?.toUpperCase() === selectedSymbol?.toUpperCase(),
@@ -1781,8 +1808,7 @@ function TradeScreen({
               </Pressable>
             </View>
           ) : null}
-          <View style={styles.webSearch}>
-            <Text style={styles.searchFallback}>S</Text>
+          <View style={[styles.webSearch, styles.tradeSearch]}>
             <TextInput
               autoCapitalize="characters"
               onChangeText={setQuery}
@@ -1827,56 +1853,6 @@ function TradeScreen({
               value={`${discoveryHoldings.length.toLocaleString()} symbols`}
             />
           </View>
-        </PlainSection>
-
-        <PlainSection title="Your holdings" meta={`${discoveryHoldings.length} symbols`}>
-          {discoveryHoldings.length ? (
-            discoveryHoldings.slice(0, 5).map((holding) => {
-              const symbol = holding.symbol?.toUpperCase() || "";
-              const holdingValue =
-                Number(holding.quantity ?? 0) * Number(holding.current_price ?? 0);
-
-              return (
-                <Pressable
-                  key={`trade-holding-${holding.id ?? symbol}`}
-                  onPress={() => {
-                    if (symbol) setSelectedSymbol(symbol);
-                  }}
-                >
-                  <WebListRow
-                    detail={`${Number(holding.quantity ?? 0).toLocaleString()} shares`}
-                    label={symbol || "Symbol"}
-                    value={formatCurrency(holdingValue)}
-                  />
-                </Pressable>
-              );
-            })
-          ) : (
-            <EmptyState text="Bought stocks will appear here." />
-          )}
-        </PlainSection>
-
-        <PlainSection title="Recent trades" meta="Latest orders">
-          {discoveryTrades.length ? (
-            discoveryTrades.slice(0, 4).map((trade) => (
-              <Pressable
-                key={`trade-recent-${trade.id}`}
-                onPress={() => {
-                  if (trade.symbol) setSelectedSymbol(trade.symbol);
-                }}
-              >
-                <WebListRow
-                  detail="Recent order"
-                  label={`${trade.side === "sell" ? "Sold" : "Bought"} ${trade.symbol}`}
-                  value={`${trade.side === "sell" ? "+" : "-"}${formatCurrency(
-                    trade.total_amount,
-                  )}`}
-                />
-              </Pressable>
-            ))
-          ) : (
-            <EmptyState text="No trades yet." />
-          )}
         </PlainSection>
 
         <View style={styles.webSection}>
@@ -1996,17 +1972,9 @@ function TradeScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.webSection}>
-        <View style={styles.tradeBreadcrumb}>
-          <Text style={styles.tradeBreadcrumbMuted}>Dashboard</Text>
-          <Text style={styles.tradeBreadcrumbDivider}>/</Text>
-          <Text style={styles.tradeBreadcrumbMuted}>Trade</Text>
-          <Text style={styles.tradeBreadcrumbDivider}>/</Text>
-          <Text style={styles.tradeBreadcrumbActive}>{selectedSymbol}</Text>
-        </View>
-        <Text style={styles.tradeDetailTitle}>Buy {selectedSymbol}</Text>
         <View style={styles.tradeBackRow}>
-          <Pressable onPress={() => setSelectedSymbol(null)} style={styles.backLink}>
-            <Text style={styles.backLinkText}>Back to trade discovery</Text>
+          <Pressable onPress={() => setSelectedSymbol(null)} style={styles.iosBackButton}>
+            <Text style={styles.iosBackText}>{"<"} Trade</Text>
           </Pressable>
           {challengeTarget?.challenge ? (
             <Pressable onPress={onClearChallenge} style={styles.backLink}>
@@ -2014,11 +1982,10 @@ function TradeScreen({
             </Pressable>
           ) : null}
         </View>
+        <Text style={styles.tradePageTitle}>{selectedSymbol}</Text>
       </View>
 
       <View style={styles.webSection}>
-        <Text style={styles.webEyebrow}>Symbol</Text>
-        <Text style={styles.stockHeroSymbol}>{selectedSymbol}</Text>
         <Text style={styles.cardCopy}>{detail?.profile.name || "Loading company"}</Text>
         <Text style={styles.securitiesValue}>{formatCurrency(quote?.currentPrice)}</Text>
         <Text
@@ -2096,48 +2063,6 @@ function TradeScreen({
           <WebMetric label="Day low" value={formatCurrency(quote?.lowPrice)} />
         </View>
       </View>
-
-      <View style={styles.webSection}>
-        <Text style={styles.webTitle}>Company profile</Text>
-        <View style={styles.infoList}>
-          <SettingsInfoRow label="Exchange" value={detail?.profile.exchange || "--"} />
-          <SettingsInfoRow
-            label="Industry"
-            value={detail?.profile.finnhubIndustry || "--"}
-          />
-          <SettingsInfoRow
-            label="Market cap"
-            value={
-              detail?.profile.marketCapitalization
-                ? formatCompactCurrency(detail.profile.marketCapitalization * 1000000)
-                : "--"
-            }
-          />
-          <SettingsInfoRow label="IPO" value={detail?.profile.ipo || "--"} />
-          <SettingsInfoRow label="Currency" value={detail?.profile.currency || "--"} />
-        </View>
-      </View>
-
-      <PlainSection title="Latest news" meta={selectedSymbol}>
-        {(detail?.news ?? []).length ? (
-          detail!.news.slice(0, 4).map((item, index) => (
-            <Pressable
-              key={`${item.id ?? item.headline ?? "news"}-${index}`}
-              onPress={() => {
-                if (item.url) void openExternalUrl(item.url);
-              }}
-            >
-              <WebListRow
-                detail={item.summary || "Market news"}
-                label={item.headline || "Market update"}
-                value={item.source || "Open"}
-              />
-            </Pressable>
-          ))
-        ) : (
-          <EmptyState text="News will appear after market data loads." />
-        )}
-      </PlainSection>
 
       <View style={styles.webSection}>
         <Text style={styles.webTitle}>Order ticket</Text>
@@ -2223,9 +2148,7 @@ function TradeScreen({
           {busy ? (
             <ActivityIndicator color="#07101F" />
           ) : (
-            <Text style={styles.primaryButtonText}>
-              {side === "buy" ? "Buy" : "Sell"} {selectedSymbol}
-            </Text>
+            <Text style={styles.primaryButtonText}>Place order</Text>
           )}
         </Pressable>
         {(detail?.warnings ?? []).length ? (
@@ -2263,6 +2186,47 @@ function TradeScreen({
           <SettingsInfoRow label="Value" value={formatCurrency(positionValue)} />
         </View>
       </View>
+      <View style={styles.webSection}>
+        <Text style={styles.webTitle}>Company profile</Text>
+        <View style={styles.infoList}>
+          <SettingsInfoRow label="Exchange" value={detail?.profile.exchange || "--"} />
+          <SettingsInfoRow
+            label="Industry"
+            value={detail?.profile.finnhubIndustry || "--"}
+          />
+          <SettingsInfoRow
+            label="Market cap"
+            value={
+              detail?.profile.marketCapitalization
+                ? formatCompactCurrency(detail.profile.marketCapitalization * 1000000)
+                : "--"
+            }
+          />
+          <SettingsInfoRow label="IPO" value={detail?.profile.ipo || "--"} />
+          <SettingsInfoRow label="Currency" value={detail?.profile.currency || "--"} />
+        </View>
+      </View>
+
+      <PlainSection title="Latest news" meta={selectedSymbol}>
+        {(detail?.news ?? []).length ? (
+          detail!.news.slice(0, 4).map((item, index) => (
+            <Pressable
+              key={`${item.id ?? item.headline ?? "news"}-${index}`}
+              onPress={() => {
+                if (item.url) void openExternalUrl(item.url);
+              }}
+            >
+              <WebListRow
+                detail={item.summary || "Market news"}
+                label={item.headline || "Market update"}
+                value={item.source || "Open"}
+              />
+            </Pressable>
+          ))
+        ) : (
+          <EmptyState text="News will appear after market data loads." />
+        )}
+      </PlainSection>
       <CashOutModal
         accessToken={accessToken}
         holding={cashOutHolding}
@@ -2489,7 +2453,9 @@ function ChallengesScreen({
     }
   }
 
-  const snapshots = payload?.snapshots ?? [];
+  const snapshots = (payload?.snapshots ?? []).filter(
+    (snapshot) => snapshot.challenge?.slug !== "etf-easy-mode",
+  );
   const account = selected?.account;
   const featured = [
     ...snapshots.filter((snapshot) => snapshot.challenge?.featured),
@@ -2537,7 +2503,7 @@ function ChallengesScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.webSection}>
-        <Text style={styles.webTitle}>Challenges</Text>
+        <Text style={styles.tradePageTitle}>Challenges</Text>
         <Text style={styles.cardCopy}>
           Compete in timed contests with separate bankrolls, leaderboards, and
           challenge-only trade logs.
@@ -2546,7 +2512,11 @@ function ChallengesScreen({
 
       <View style={styles.webSection}>
         <Text style={styles.webTitle}>Featured challenges</Text>
-        <View style={styles.featuredChallengeGrid}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.horizontalRail}
+        >
           {featured.length ? (
             featured.map((snapshot) => (
               <ChallengeFeaturedCard
@@ -2558,7 +2528,7 @@ function ChallengesScreen({
           ) : (
             <EmptyState text="Featured challenges will appear here." />
           )}
-        </View>
+        </ScrollView>
       </View>
 
       {active.length ? (
@@ -2715,6 +2685,25 @@ function ChallengesScreen({
           )}
         </ChallengeUtilityBlock>
       </View>
+
+      <ChallengeDetailModal
+        account={account}
+        busy={busy}
+        isOnline={isOnline}
+        isOpen={Boolean(selected)}
+        message={message}
+        onClose={() => {
+          setSelected(null);
+          setMessage("");
+        }}
+        onJoin={joinSelected}
+        onLeave={() => setShowLeaveWarning(true)}
+        onTrade={() => {
+          if (selected) onTradeChallenge(selected);
+        }}
+        progress={selectedProgressPercent}
+        selected={selected}
+      />
 
       {selected ? (
         <View style={styles.webSection}>
@@ -3155,10 +3144,12 @@ const challengeRules = [
 function AccountScreen({
   accessToken,
   isOnline,
+  onHistoryLayout,
   onOpenTrade,
 }: {
   accessToken: string;
   isOnline: boolean;
+  onHistoryLayout: (y: number) => void;
   onOpenTrade: (symbol: string) => void;
 }) {
   const [accountPayload, setAccountPayload] = useState<MobileAccount | null>(null);
@@ -3223,7 +3214,7 @@ function AccountScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.webSection}>
-        <Text style={styles.webTitle}>Account overview</Text>
+        <Text style={styles.tradePageTitle}>Account</Text>
         <Text style={styles.accountValue}>{formatCurrency(totalAccount)}</Text>
         <Text style={styles.cardCopy}>
           {profileName} · {accountPayload.profile?.email || accountPayload.user.email}
@@ -3348,30 +3339,35 @@ function AccountScreen({
         }}
       />
 
-      <PlainSection title="Transaction history" meta={`${account.trades.length} trades`}>
-        {account.trades.length ? (
-          account.trades.map((trade) => (
-            <Pressable
-              key={trade.id}
-              onPress={() => {
-                if (trade.symbol) onOpenTrade(trade.symbol);
-              }}
-            >
-              <WebListRow
-                detail={`${Number(trade.quantity ?? 0).toLocaleString()} sh at ${formatCurrency(
-                  trade.price,
-                )}`}
-                label={`${trade.side === "sell" ? "Sold" : "Bought"} ${trade.symbol}`}
-                value={`${trade.side === "sell" ? "+" : "-"}${formatCurrency(
-                  trade.total_amount,
-                )}`}
-              />
-            </Pressable>
-          ))
-        ) : (
-          <EmptyState text="Trades will appear here." />
-        )}
-      </PlainSection>
+      <View
+        onLayout={(event) => onHistoryLayout(event.nativeEvent.layout.y)}
+        style={styles.stack}
+      >
+        <PlainSection title="Transaction history" meta={`${account.trades.length} trades`}>
+          {account.trades.length ? (
+            account.trades.map((trade) => (
+              <Pressable
+                key={trade.id}
+                onPress={() => {
+                  if (trade.symbol) onOpenTrade(trade.symbol);
+                }}
+              >
+                <WebListRow
+                  detail={`${Number(trade.quantity ?? 0).toLocaleString()} sh at ${formatCurrency(
+                    trade.price,
+                  )}`}
+                  label={`${trade.side === "sell" ? "Sold" : "Bought"} ${trade.symbol}`}
+                  value={`${trade.side === "sell" ? "+" : "-"}${formatCurrency(
+                    trade.total_amount,
+                  )}`}
+                />
+              </Pressable>
+            ))
+          ) : (
+            <EmptyState text="Trades will appear here." />
+          )}
+        </PlainSection>
+      </View>
 
       <FriendsFeaturePanel
         accessToken={accessToken}
@@ -4611,6 +4607,122 @@ function ChallengeProgress({ value }: { value: number }) {
   );
 }
 
+function ChallengeDetailModal({
+  account,
+  busy,
+  isOnline,
+  isOpen,
+  message,
+  onClose,
+  onJoin,
+  onLeave,
+  onTrade,
+  progress,
+  selected,
+}: {
+  account: ChallengeSnapshot["account"] | undefined;
+  busy: boolean;
+  isOnline: boolean;
+  isOpen: boolean;
+  message: string;
+  onClose: () => void;
+  onJoin: () => void;
+  onLeave: () => void;
+  onTrade: () => void;
+  progress: number;
+  selected: ChallengeSnapshot | null;
+}) {
+  const challenge = selected?.challenge;
+  const startingCash = Number(account?.starting_cash ?? challenge?.starting_cash ?? 100);
+  const cash = Number(account?.cash_balance ?? startingCash);
+  const equity = Number(account?.total_value ?? startingCash);
+
+  return (
+    <Modal animationType="none" onRequestClose={onClose} transparent visible={isOpen}>
+      <Pressable onPress={onClose} style={styles.modalScrim}>
+        <Pressable onPress={() => undefined} style={styles.challengeDetailModal}>
+          <View style={styles.modalHeader}>
+            <View style={styles.rowMain}>
+              <Text style={styles.modalTitle}>
+                {challenge?.title || "Challenge"}
+              </Text>
+              <Text style={styles.modalHelp}>
+                {challenge?.description || "Review the challenge details and enter when ready."}
+              </Text>
+            </View>
+            <Pressable onPress={onClose} style={styles.modalClose}>
+              <Text style={styles.modalCloseText}>x</Text>
+            </Pressable>
+          </View>
+          <View style={styles.challengeProgressionPanel}>
+            <View style={styles.challengeProgressionHeader}>
+              <View style={styles.rowMain}>
+                <Text style={styles.plainTitle}>Progression</Text>
+                <Text style={styles.rowDetail}>
+                  {selected?.completed
+                    ? "Complete. Reward collected."
+                    : selected?.progress || "Place eligible trades to begin."}
+                </Text>
+              </View>
+              <Text style={styles.challengeProgressionPercent}>
+                {selected?.completed ? "100%" : `${Math.round(progress)}%`}
+              </Text>
+            </View>
+            <ChallengeProgress value={selected?.completed ? 100 : progress} />
+          </View>
+          <View style={styles.webMetricGrid}>
+            <WebMetric label="Cash" value={formatCurrency(cash)} />
+            <WebMetric label="Equity" value={formatCurrency(equity)} />
+          </View>
+          <View style={styles.webMetricGrid}>
+            <WebMetric label="Starting cash" value={formatCurrency(startingCash)} />
+            <WebMetric
+              label="Objective"
+              value={formatCurrency(challenge?.objective_amount)}
+            />
+          </View>
+          {!isOnline ? (
+            <Text style={styles.modalMessage}>Challenge actions are unavailable while offline.</Text>
+          ) : null}
+          {message ? <Text style={styles.modalMessage}>{message}</Text> : null}
+          <View style={styles.modalActions}>
+            <Pressable
+              disabled={busy || Boolean(account) || !isOnline}
+              onPress={onJoin}
+              style={[
+                styles.modalSubmit,
+                busy || account || !isOnline ? styles.disabled : null,
+              ]}
+            >
+              <Text style={styles.modalSubmitText}>
+                {account ? "Joined" : "Join challenge"}
+              </Text>
+            </Pressable>
+            {account ? (
+              <Pressable
+                disabled={busy || !isOnline}
+                onPress={onTrade}
+                style={[styles.modalSubmit, busy || !isOnline ? styles.disabled : null]}
+              >
+                <Text style={styles.modalSubmitText}>Trade challenge</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {account ? (
+            <Pressable
+              disabled={busy || !isOnline}
+              onPress={onLeave}
+              style={[styles.modalCancel, busy || !isOnline ? styles.disabled : null]}
+            >
+              <Text style={styles.modalCancelText}>Leave challenge</Text>
+            </Pressable>
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 const challengeIconKeys = new Set([
   "bull",
   "campus",
@@ -4707,125 +4819,24 @@ function getGreeting() {
   return "Good Evening";
 }
 
-function DashboardUtilityRail({
+function DashboardCollectiblesRail({
   achievements,
-  challengeAccounts,
-  challengeRanks,
-  dashboardMovers,
-  holdings,
-  onNavigateChallenges,
-  onNavigateTrade,
   userAchievements,
 }: {
   achievements: MobileDashboard["achievements"];
-  challengeAccounts: MobileDashboard["challengeAccounts"];
-  challengeRanks: MobileDashboard["challengeRanks"];
-  dashboardMovers: MobileDashboard["dashboardMovers"];
-  holdings: MobileDashboard["account"]["holdings"];
-  onNavigateChallenges: (slug?: string | null) => void;
-  onNavigateTrade: (symbol?: string) => void;
   userAchievements: MobileDashboard["userAchievements"];
 }) {
-  const biggestHolding = [...holdings].sort(
-    (left, right) => getHoldingValue(right) - getHoldingValue(left),
-  )[0];
   const unlockedAchievements = new Map(
     userAchievements
       .filter((achievement) => achievement.achievement_id !== null)
       .map((achievement) => [String(achievement.achievement_id), achievement.achieved_at]),
-  );
-  const rankByChallengeId = new Map(
-    challengeRanks
-      .filter((rank) => rank.challenge_id !== null)
-      .map((rank) => [String(rank.challenge_id), rank.rank]),
   );
   const achievementCount = unlockedAchievements.size;
   const achievementTotal = achievements.length || userAchievements.length;
 
   return (
     <View style={styles.dashboardUtilityPanel}>
-      <ChallengeUtilityBlock title="Biggest holding">
-        {biggestHolding ? (
-          <Pressable onPress={() => onNavigateTrade(biggestHolding.symbol)}>
-            <WebListRow
-              detail={biggestHolding.company_name || "No company name"}
-              label={biggestHolding.symbol || "Unknown"}
-              value={formatCurrency(getHoldingValue(biggestHolding))}
-            />
-          </Pressable>
-        ) : (
-          <EmptyState text="No holdings yet." />
-        )}
-      </ChallengeUtilityBlock>
-
-      <ChallengeUtilityBlock title="Today movers">
-        {dashboardMovers.length ? (
-          dashboardMovers.map((stock) => (
-            <Pressable
-              key={`dashboard-mover-${stock.symbol}`}
-              onPress={() => onNavigateTrade(stock.symbol)}
-            >
-              <WebListRow
-                detail={stock.name || stock.companyName || "Market mover"}
-                label={stock.symbol}
-                value={`${formatPercent(stock.changePercent)} ${formatCurrency(
-                  stock.price,
-                )}`}
-              />
-            </Pressable>
-          ))
-        ) : (
-          <EmptyState text="Movers are unavailable." />
-        )}
-      </ChallengeUtilityBlock>
-
-      <ChallengeUtilityBlock title="Challenges">
-        <Text style={styles.rowDetail}>Active mission balances and rank progression</Text>
-        {challengeAccounts.length ? (
-          challengeAccounts.slice(0, 3).map((account) => {
-            const challenge = account.challenges;
-            const target = Number(challenge?.objective_amount ?? 0);
-            const realized = Number(account.realized_gain_loss ?? 0);
-            const progress =
-              target > 0 ? Math.min(100, Math.max(0, (realized / target) * 100)) : 0;
-
-            return (
-              <Pressable
-                key={account.id}
-                onPress={() => onNavigateChallenges(challenge?.slug ?? null)}
-                style={styles.dashboardChallengeCard}
-              >
-                <View style={styles.ruleRow}>
-                  <PixelIcon path={challengeIconPath(challenge)} size={40} />
-                  <View style={styles.rowMain}>
-                    <Text style={styles.rowLabel}>{challenge?.title || "Challenge"}</Text>
-                  <Text style={styles.rowDetail}>
-                    {formatCurrency(account.total_value ?? account.starting_cash ?? 0)} equity
-                  </Text>
-                </View>
-                  <Text style={styles.positive}>
-                    {rankByChallengeId.get(String(account.challenge_id))
-                      ? `#${rankByChallengeId.get(String(account.challenge_id))}`
-                      : "Active"}
-                  </Text>
-                </View>
-                <ChallengeProgress value={progress} />
-              </Pressable>
-            );
-          })
-        ) : (
-          <Pressable
-            onPress={() => onNavigateChallenges()}
-            style={styles.dashboardChallengeCard}
-          >
-            <Text style={styles.cardCopy}>
-              Enter a mission to track a separate challenge bankroll here.
-            </Text>
-          </Pressable>
-        )}
-      </ChallengeUtilityBlock>
-
-      <ChallengeUtilityBlock title="Collectibles">
+      <PlainSection title="Collectibles" meta="Unlocked achievements">
         <View style={styles.plainSectionHeader}>
           <Text style={styles.rowDetail}>Unlocked achievements</Text>
           <Text style={styles.positive}>
@@ -4879,7 +4890,7 @@ function DashboardUtilityRail({
         ) : (
           <EmptyState text="No achievements unlocked yet." />
         )}
-      </ChallengeUtilityBlock>
+      </PlainSection>
     </View>
   );
 }
@@ -4952,13 +4963,13 @@ function AddCashModal({
   }
 
   return (
-    <Modal animationType="fade" onRequestClose={closeModal} transparent visible={isOpen}>
-      <View style={styles.modalScrim}>
-        <View style={styles.addCashModal}>
+    <Modal animationType="none" onRequestClose={closeModal} transparent visible={isOpen}>
+      <Pressable disabled={busy} onPress={closeModal} style={styles.modalScrim}>
+        <Pressable onPress={() => undefined} style={styles.addCashModal}>
           <View style={styles.modalHeader}>
             <View>
-              <Text style={styles.modalEyebrow}> </Text>
-              <Text style={styles.modalTitle}>Fund Your Account</Text>
+              <Text style={styles.modalTitle}>Fund your account</Text>
+              <Text style={styles.modalHelp}>Deposit amount</Text>
             </View>
             <Pressable disabled={busy} onPress={closeModal} style={styles.modalClose}>
               <Text style={styles.modalCloseText}>x</Text>
@@ -4980,7 +4991,7 @@ function AddCashModal({
                       active ? styles.quickCashActiveText : null,
                     ]}
                   >
-                    {formatCurrency(quickAmount)}
+                    {formatWholeCurrency(quickAmount)}
                   </Text>
                 </Pressable>
               );
@@ -5019,8 +5030,126 @@ function AddCashModal({
               <Text style={styles.modalSubmitText}>{busy ? "Adding..." : "Add Cash"}</Text>
             </Pressable>
           </View>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function WithdrawModal({
+  accessToken,
+  holdings,
+  isOnline,
+  isOpen,
+  onClose,
+  onComplete,
+}: {
+  accessToken: string;
+  holdings: MobileDashboard["account"]["holdings"];
+  isOnline: boolean;
+  isOpen: boolean;
+  onClose: () => void;
+  onComplete: (symbol: string) => void;
+}) {
+  const [busySymbol, setBusySymbol] = useState("");
+  const [message, setMessage] = useState("");
+  const sortedHoldings = [...holdings].sort(
+    (left, right) => getHoldingValue(right) - getHoldingValue(left),
+  );
+
+  function closeModal() {
+    if (!busySymbol) {
+      setMessage("");
+      onClose();
+    }
+  }
+
+  async function cashOutAll(holding: MobileDashboard["account"]["holdings"][number]) {
+    const symbol = holding.symbol?.trim().toUpperCase() ?? "";
+    const quantity = Number(holding.quantity ?? 0);
+
+    if (!isOnline) {
+      setMessage("Withdraw is unavailable while offline.");
+      return;
+    }
+
+    if (!symbol || quantity <= 0) {
+      setMessage("This holding cannot be cashed out.");
+      return;
+    }
+
+    setBusySymbol(symbol);
+    setMessage("");
+
+    try {
+      await executeTrade({
+        accessToken,
+        orderMode: "shares",
+        quantity,
+        side: "sell",
+        symbol,
+      });
+      onComplete(symbol);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to cash out.");
+    } finally {
+      setBusySymbol("");
+    }
+  }
+
+  return (
+    <Modal animationType="none" onRequestClose={closeModal} transparent visible={isOpen}>
+      <Pressable disabled={Boolean(busySymbol)} onPress={closeModal} style={styles.modalScrim}>
+        <Pressable onPress={() => undefined} style={styles.cashOutModal}>
+          <View style={styles.modalHeader}>
+            <View style={styles.rowMain}>
+              <Text style={styles.modalTitle}>Withdraw</Text>
+              <Text style={styles.modalHelp}>Cash out a full holding at the current market price.</Text>
+            </View>
+            <Pressable disabled={Boolean(busySymbol)} onPress={closeModal} style={styles.modalClose}>
+              <Text style={styles.modalCloseText}>x</Text>
+            </Pressable>
+          </View>
+          {!isOnline ? (
+            <Text style={styles.modalMessage}>Withdraw is unavailable while offline.</Text>
+          ) : null}
+          <ScrollView style={styles.withdrawList}>
+            {sortedHoldings.length ? (
+              sortedHoldings.map((holding) => {
+                const symbol = holding.symbol?.toUpperCase() || "Symbol";
+                const quantity = Number(holding.quantity ?? 0);
+                const value = getHoldingValue(holding);
+                const busy = busySymbol === symbol;
+
+                return (
+                  <View key={`withdraw-${holding.id ?? symbol}`} style={styles.withdrawRow}>
+                    <WebListRow
+                      detail={`${quantity.toLocaleString()} shares`}
+                      label={symbol}
+                      value={formatCurrency(value)}
+                    />
+                    <Pressable
+                      disabled={Boolean(busySymbol) || !isOnline}
+                      onPress={() => void cashOutAll(holding)}
+                      style={[
+                        styles.withdrawAllButton,
+                        Boolean(busySymbol) || !isOnline ? styles.disabled : null,
+                      ]}
+                    >
+                      <Text style={styles.withdrawAllText}>
+                        {busy ? "Working..." : "Cash out all"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              })
+            ) : (
+              <EmptyState text="Bought stocks will appear here." />
+            )}
+          </ScrollView>
+          {message ? <Text style={styles.modalMessage}>{message}</Text> : null}
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -5097,9 +5226,9 @@ function CashOutModal({
   }
 
   return (
-    <Modal animationType="fade" onRequestClose={onClose} transparent visible={Boolean(holding)}>
-      <View style={styles.modalScrim}>
-        <View style={styles.cashOutModal}>
+    <Modal animationType="none" onRequestClose={onClose} transparent visible={Boolean(holding)}>
+      <Pressable disabled={busy} onPress={onClose} style={styles.modalScrim}>
+        <Pressable onPress={() => undefined} style={styles.cashOutModal}>
           <View style={styles.modalHeader}>
             <View>
               <Text style={styles.modalLabel}>Cash out position</Text>
@@ -5162,8 +5291,8 @@ function CashOutModal({
             <Text style={styles.modalMessage}>Cash out is unavailable while offline.</Text>
           ) : null}
           {message ? <Text style={styles.modalMessage}>{message}</Text> : null}
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -6006,12 +6135,45 @@ function MiniChart({ points }: { points: number[] }) {
 
 const styles = StyleSheet.create({
   root: {
-    backgroundColor: "#05070D",
+    backgroundColor: "#0F1B2D",
     flex: 1,
   },
   nativeShell: {
-    backgroundColor: "#05070D",
+    backgroundColor: "#0F1B2D",
     flex: 1,
+  },
+  nativeTopBar: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingBottom: 6,
+    paddingHorizontal: 20,
+    paddingTop: 4,
+  },
+  nativeBrandLockup: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
+  nativeBrandLogo: {
+    borderRadius: 6,
+    height: 24,
+    width: 24,
+  },
+  nativeBrandText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "900",
+  },
+  nativeSettingsButton: {
+    alignItems: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 38,
+    justifyContent: "center",
+    width: 38,
   },
   centerScreen: {
     alignItems: "center",
@@ -6058,6 +6220,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     lineHeight: 25,
+  },
+  apiEndpointText: {
+    color: "rgba(255, 255, 255, 0.46)",
+    fontSize: 11,
+    fontWeight: "800",
   },
   loginCard: {
     backgroundColor: "#111827",
@@ -6362,6 +6529,15 @@ const styles = StyleSheet.create({
     minHeight: 46,
     paddingHorizontal: 16,
   },
+  tradeSearch: {
+    backgroundColor: "transparent",
+    borderBottomColor: "rgba(255, 255, 255, 0.2)",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: "transparent",
+    borderRadius: 0,
+    minHeight: 54,
+    paddingHorizontal: 0,
+  },
   searchInput: {
     color: "#FFFFFF",
     flex: 1,
@@ -6441,6 +6617,15 @@ const styles = StyleSheet.create({
     color: "#D4D4D8",
     fontSize: 12,
     fontWeight: "900",
+  },
+  iosBackButton: {
+    alignSelf: "flex-start",
+    paddingVertical: 6,
+  },
+  iosBackText: {
+    color: "#73E3B3",
+    fontSize: 17,
+    fontWeight: "700",
   },
   tradeBackRow: {
     flexDirection: "row",
@@ -6728,6 +6913,7 @@ const styles = StyleSheet.create({
     gap: 16,
     minHeight: 248,
     padding: 20,
+    width: 286,
   },
   challengeCardTitle: {
     color: "#FFFFFF",
@@ -6869,10 +7055,8 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   dashboardUtilityPanel: {
-    backgroundColor: "#191D2D",
-    borderRadius: 16,
-    marginTop: 10,
-    padding: 20,
+    gap: 12,
+    marginTop: 2,
   },
   dashboardChallengeCard: {
     backgroundColor: "rgba(255, 255, 255, 0.03)",
@@ -6958,8 +7142,8 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255, 255, 255, 0.1)",
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
-    gap: 18,
-    padding: 24,
+    gap: 16,
+    padding: 20,
     width: "100%",
   },
   cashOutModal: {
@@ -6967,12 +7151,46 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255, 255, 255, 0.1)",
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    gap: 18,
-    padding: 24,
+    gap: 16,
+    maxHeight: "84%",
+    padding: 20,
     width: "100%",
   },
   cashOutRows: {
     gap: 0,
+  },
+  withdrawList: {
+    maxHeight: 360,
+  },
+  withdrawRow: {
+    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+    paddingVertical: 12,
+  },
+  withdrawAllButton: {
+    alignItems: "center",
+    alignSelf: "flex-end",
+    backgroundColor: "#73E3B3",
+    borderRadius: 8,
+    minHeight: 38,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  withdrawAllText: {
+    color: "#07101F",
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  challengeDetailModal: {
+    backgroundColor: "#111A2D",
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 16,
+    maxHeight: "86%",
+    padding: 20,
+    width: "100%",
   },
   modalSheet: {
     backgroundColor: "#0B1426",
@@ -6984,7 +7202,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   modalHeader: {
-    alignItems: "flex-start",
+    alignItems: "center",
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 16,
@@ -6998,10 +7216,9 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     color: "#FFFFFF",
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: "900",
     letterSpacing: 0,
-    marginTop: 8,
   },
   modalClose: {
     alignItems: "center",
@@ -7627,11 +7844,11 @@ const styles = StyleSheet.create({
   },
   stockChartReadout: {
     alignItems: "flex-start",
-    backgroundColor: "rgba(0, 0, 0, 0.2)",
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    backgroundColor: "transparent",
+    borderColor: "transparent",
     borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
+    borderWidth: 0,
+    paddingVertical: 2,
   },
   stockChartDate: {
     color: "rgba(255, 255, 255, 0.66)",
@@ -7650,17 +7867,18 @@ const styles = StyleSheet.create({
   },
   chart: {
     alignItems: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.1)",
-    borderBottomColor: "rgba(255, 255, 255, 0.1)",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255, 255, 255, 0.1)",
-    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255, 255, 255, 0.025)",
+    borderBottomColor: "transparent",
+    borderBottomWidth: 0,
+    borderTopColor: "transparent",
+    borderTopWidth: 0,
+    borderRadius: 12,
     flexDirection: "row",
     gap: 5,
-    height: 315,
+    height: 232,
     overflow: "hidden",
     paddingHorizontal: 12,
-    paddingVertical: 22,
+    paddingVertical: 16,
   },
   chartBar: {
     backgroundColor: "#5EE9B4",

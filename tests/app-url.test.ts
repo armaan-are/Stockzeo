@@ -8,7 +8,7 @@ import {
   PUBLIC_RELEASE_ORIGIN,
 } from "../lib/app-url.ts";
 
-test("defaults absolute app URLs to the current public Worker origin", () => {
+test("defaults absolute app URLs to the canonical production origin", () => {
   const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   delete process.env.NEXT_PUBLIC_SITE_URL;
 
@@ -32,7 +32,7 @@ test("uses the current request origin for local and production hosts", () => {
   );
   assert.equal(
     getRequestAppOrigin(
-      new Headers({ origin: "https://stockzeo.armaanare4.workers.dev" })
+      new Headers({ origin: "https://www.stockzeo.com" })
     ),
     PUBLIC_RELEASE_ORIGIN
   );
@@ -42,7 +42,7 @@ test("falls back to forwarded host when an origin header is absent", () => {
   assert.equal(
     getRequestAppOrigin(
       new Headers({
-        "x-forwarded-host": "stockzeo.armaanare4.workers.dev",
+        "x-forwarded-host": "www.stockzeo.com",
         "x-forwarded-proto": "https",
       })
     ),

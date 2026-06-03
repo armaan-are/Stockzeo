@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
-const publicReleaseOrigin = "https://stockzeo.armaanare4.workers.dev";
+const publicReleaseOrigin = "https://www.stockzeo.com";
 const localDevOrigins = ["localhost:3000", "127.0.0.1:3000", "192.168.1.202"];
 
 const nextConfig: NextConfig = {

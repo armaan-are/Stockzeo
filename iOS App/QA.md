@@ -10,7 +10,7 @@ Use this checklist before marking the iOS port complete. Keep screenshots, comma
 ```sh
 cd "iOS App"
 npm run build:ios:dev
-EXPO_PUBLIC_STOCKZEO_API_URL="https://stockzeo.armaanare4.workers.dev" npm run dev:lan
+npm run dev:lan
 ```
 
 - Without a paid Apple Developer Program account, use local Xcode/free provisioning for personal device testing:
@@ -28,11 +28,10 @@ npm run ios:device
 ```sh
 STOCKZEO_IOS_QA_EMAIL="qa@example.com" \
 STOCKZEO_IOS_QA_PASSWORD="password" \
-STOCKZEO_IOS_QA_API_URL="http://127.0.0.1:3000" \
 npm --prefix "iOS App" run smoke:auth
 ```
 
-- Launch the installed iOS development client against the same API URL.
+- Launch the installed iOS development client against the same API URL. The iOS app and smoke script default to `https://www.stockzeo.com`; set `EXPO_PUBLIC_STOCKZEO_API_URL` or `STOCKZEO_IOS_QA_API_URL` only when intentionally testing a local or alternate deployment.
 - Run the simulator login smoke after Expo is running:
 
 ```sh

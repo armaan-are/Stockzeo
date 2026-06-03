@@ -3,6 +3,8 @@ import { getConfiguredAppOrigin } from "@/lib/app-url";
 import type { Metadata } from "next";
 import { Manrope, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next"
+
 
 const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",

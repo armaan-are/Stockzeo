@@ -28,10 +28,10 @@ Physical iPhone testing uses a StockZeo development client, not Expo Go:
 ```sh
 cd "iOS App"
 npm run build:ios:dev
-EXPO_PUBLIC_STOCKZEO_API_URL="https://stockzeo.armaanare4.workers.dev" npm run dev:lan
+npm run dev:lan
 ```
 
-Scan the QR code into the installed StockZeo development client. If the API is local, use the Mac's LAN IP in `EXPO_PUBLIC_STOCKZEO_API_URL`; `127.0.0.1` points at the iPhone.
+Scan the QR code into the installed StockZeo development client. The app defaults to `https://www.stockzeo.com`. If the API is local, use the Mac's LAN IP in `EXPO_PUBLIC_STOCKZEO_API_URL`; `127.0.0.1` points at the iPhone.
 
 Run this from the repo root for the full iOS parity gate:
 
@@ -55,11 +55,10 @@ For authenticated runtime API parity, start the web app or point at a deployed A
 ```sh
 STOCKZEO_IOS_QA_EMAIL="qa@example.com" \
 STOCKZEO_IOS_QA_PASSWORD="password" \
-STOCKZEO_IOS_QA_API_URL="http://127.0.0.1:3000" \
 npm --prefix "iOS App" run smoke:auth
 ```
 
-That command signs in through Supabase, runs the same mobile account setup call used by native login, and validates the authenticated mobile dashboard, account, challenges, challenge detail when available, friends, achievements, settings, support-docs, and market-data payloads consumed by the iOS screens. Set `STOCKZEO_IOS_QA_SKIP_SETUP=1` only when the QA account is already initialized and the setup upsert should be skipped.
+That command signs in through Supabase, runs the same mobile account setup call used by native login, and validates the authenticated mobile dashboard, account, challenges, challenge detail when available, friends, achievements, settings, support-docs, and market-data payloads consumed by the iOS screens. It defaults to `https://www.stockzeo.com`; set `STOCKZEO_IOS_QA_API_URL="http://127.0.0.1:3000"` when testing against a local web app. Set `STOCKZEO_IOS_QA_SKIP_SETUP=1` only when the QA account is already initialized and the setup upsert should be skipped.
 
 For repeatable simulator login-screen evidence after Expo is running:
 

@@ -19,10 +19,11 @@
       "package": "com.stockzeo.android"
     },
     "plugins": [
+      "./plugins/with-ios-app-icons",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#05070D",
+          "backgroundColor": "#0F1B2D",
           "image": "./assets/icon.png",
           "imageWidth": 120,
           "resizeMode": "contain"

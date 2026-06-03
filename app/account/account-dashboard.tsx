@@ -323,7 +323,7 @@ export default function AccountDashboard({
           </div>
         </section>
 
-        <section className="py-8">
+        <section className="py-8" id="transaction-history">
           <h2 className="text-2xl font-bold">Transaction history</h2>
           <div className="mt-5 divide-y divide-white/10">
             {currentAccount.trades.length ? (

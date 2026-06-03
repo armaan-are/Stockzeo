@@ -1,4 +1,4 @@
-export const PUBLIC_RELEASE_ORIGIN = "https://stockzeo.armaanare4.workers.dev";
+export const PUBLIC_RELEASE_ORIGIN = "https://www.stockzeo.com";
 export const LOCAL_DEV_ORIGIN = "http://localhost:3000";
 
 function normalizeOrigin(value: string | null | undefined) {

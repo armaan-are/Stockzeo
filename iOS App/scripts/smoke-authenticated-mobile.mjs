@@ -14,7 +14,7 @@ loadEnvFile(path.join(appDir, ".env.local"));
 loadEnvFile(path.join(appDir, ".env"));
 
 const defaults = {
-  apiUrl: "http://127.0.0.1:3000",
+  apiUrl: "https://www.stockzeo.com",
   supabaseAnonKey: "sb_publishable_6H2OqhKPG9mFi7SXTDj7Ng_eSEzMLeS",
   supabaseUrl: "https://melrxkautgzrnjonhjuh.supabase.co",
 };
@@ -234,7 +234,7 @@ async function requestJson(pathname, init) {
     response = await fetch(url, init);
   } catch (error) {
     throw new Error(
-      `Could not reach ${url}. Start the StockZeo web app or set STOCKZEO_IOS_QA_API_URL. ${
+      `Could not reach ${url}. Check the deployed StockZeo API or set STOCKZEO_IOS_QA_API_URL for a local run. ${
         error instanceof Error ? error.message : String(error)
       }`,
     );

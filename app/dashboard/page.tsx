@@ -10,6 +10,7 @@ import OnboardingModal from "@/components/onboarding-modal";
 import PerformanceChart from "@/components/performance-chart";
 import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
 import StockSearchBar from "@/components/stock-search-bar";
+import WithdrawButton from "@/components/withdraw-button";
 import { getCandles, getCompanyProfile, type CandlePoint } from "@/lib/market/finnhub";
 import { getDailyMarketSnapshot } from "@/lib/market/daily-snapshot";
 import { getMarketClosureNotice } from "@/lib/market/market-session";
@@ -713,7 +714,7 @@ export default async function DashboardPage({
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   <div>
                     <p className="text-xs font-black uppercase tracking-[0.14em] text-zinc-500">
-                      Bank account
+                      Cash
                     </p>
                     <p className="mt-2 text-2xl font-black text-[#71717C]">
                       {formatCurrency(cashBalance)}
@@ -751,35 +752,24 @@ export default async function DashboardPage({
                       Trade
                     </span>
                   </Link>
-                  {[
-                    {
-                      icon: "/icons/stockzeo-pixel/action-withdraw.png",
-                      label: "Withdraw",
-                    },
-                    {
-                      icon: "/icons/stockzeo-pixel/action-history.png",
-                      label: "History",
-                    },
-                  ].map((action) => (
-                    <button
-                      className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
-                      key={action.label}
-                      type="button"
-                    >
-                      <Image
-                        alt=""
-                        aria-hidden="true"
-                        className="h-12 w-12 [image-rendering:pixelated]"
-                        height={48}
-                        src={action.icon}
-                        unoptimized
-                        width={48}
-                      />
-                      <span className="block text-xl font-black leading-none text-white">
-                        {action.label}
-                      </span>
-                    </button>
-                  ))}
+                  <WithdrawButton holdings={holdings} />
+                  <Link
+                    className="flex aspect-square flex-col items-start justify-between rounded-[15px] bg-[#181d2d] p-5 text-left transition duration-200 hover:bg-[#1f2638]"
+                    href="/account#transaction-history"
+                  >
+                    <Image
+                      alt=""
+                      aria-hidden="true"
+                      className="h-12 w-12 [image-rendering:pixelated]"
+                      height={48}
+                      src="/icons/stockzeo-pixel/action-history.png"
+                      unoptimized
+                      width={48}
+                    />
+                    <span className="block text-xl font-black leading-none text-white">
+                      History
+                    </span>
+                  </Link>
                 </div>
               </section>
 

@@ -35,10 +35,10 @@ If `npm run ios:device` stops with `No code signing certificates are available t
 After the EAS build is installed on your iPhone, start Metro for the development client:
 
 ```sh
-EXPO_PUBLIC_STOCKZEO_API_URL=https://stockzeo.armaanare4.workers.dev npm run dev:lan
+npm run dev:lan
 ```
 
-Then scan the QR code with the iPhone Camera app or open it from the StockZeo development client. The app defaults to the current public Worker API, `https://stockzeo.armaanare4.workers.dev`. If you are using a local web API from your iPhone, `127.0.0.1` will not work because it points at the phone; use your Mac's LAN IP address, for example `http://192.168.1.20:3000`, or use a deployed HTTPS URL.
+Then scan the QR code with the iPhone Camera app or open it from the StockZeo development client. The app defaults to the production API at `https://www.stockzeo.com`. If you are using a local web API from your iPhone, `127.0.0.1` will not work because it points at the phone; set `EXPO_PUBLIC_STOCKZEO_API_URL` to your Mac's LAN IP address, for example `http://192.168.1.20:3000`, or use another deployed HTTPS URL.
 
 For simulator-only local development:
 
@@ -57,7 +57,7 @@ npm start
 - `src/App.tsx` owns the native login, tab shell, dashboard, trade, challenges, account, and settings surfaces.
 - `src/lib/stockzeo.ts` owns Supabase mobile auth and mobile API calls.
 - `src/lib/types.ts` owns native-facing mobile API types.
-- `src/config.ts` resolves the API URL from `EXPO_PUBLIC_STOCKZEO_API_URL` or `EXPO_PUBLIC_STOCKZEO_WEB_URL`, falling back to the current public Worker URL.
+- `src/config.ts` resolves the API URL from `EXPO_PUBLIC_STOCKZEO_API_URL` or `EXPO_PUBLIC_STOCKZEO_WEB_URL`, falling back to `https://www.stockzeo.com`.
 
 ## Parity Rules
 
@@ -73,11 +73,10 @@ Use this opt-in check after the web app is running locally or a deployed API URL
 ```sh
 STOCKZEO_IOS_QA_EMAIL="qa@example.com" \
 STOCKZEO_IOS_QA_PASSWORD="password" \
-STOCKZEO_IOS_QA_API_URL="http://127.0.0.1:3000" \
 npm run smoke:auth
 ```
 
-The smoke script signs in with Supabase, runs the native login setup call, and validates the mobile API payloads used by dashboard, account, challenges, friends, achievements, settings, support docs, stock search, and stock detail. Set `STOCKZEO_IOS_QA_SKIP_SETUP=1` for already-initialized QA accounts when you do not want the setup upsert to run.
+The smoke script signs in with Supabase, runs the native login setup call, and validates the mobile API payloads used by dashboard, account, challenges, friends, achievements, settings, support docs, stock search, and stock detail. It defaults to `https://www.stockzeo.com`; set `STOCKZEO_IOS_QA_API_URL="http://127.0.0.1:3000"` when testing against a locally running web app. Set `STOCKZEO_IOS_QA_SKIP_SETUP=1` for already-initialized QA accounts when you do not want the setup upsert to run.
 
 After Expo is running and a simulator is booted, capture the native login-screen smoke:
 

@@ -6,9 +6,10 @@ import { useMemo, useState, useTransition } from "react";
 
 const quickAmounts = [100, 250, 500, 1000];
 
-function formatCurrency(value: number) {
+function formatWholeCurrency(value: number) {
   return new Intl.NumberFormat("en-US", {
     currency: "USD",
+    maximumFractionDigits: 0,
     style: "currency",
   }).format(value);
 }
@@ -77,18 +78,23 @@ export default function AddCashButton() {
       </button>
 
       {isOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-[20px] border border-white/10 bg-[#10192d] p-6 text-white shadow-2xl">
-            <div className="flex items-start justify-between gap-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
+          onClick={closeModal}
+        >
+          <div
+            className="w-full max-w-md rounded-[20px] border border-white/10 bg-[#10192d] p-5 text-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-300">
-                </p>
-                <h2 className="mt-2 text-3xl font-black tracking-tight">
-                  Fund Your Account
+                <h2 className="text-3xl font-black tracking-tight">
+                  Fund your account
                 </h2>
+                <p className="mt-1 text-sm font-bold text-zinc-400">Deposit amount</p>
               </div>
               <button
-                className="h-10 w-10 rounded-full bg-white/6 text-lg font-black text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                className="grid h-10 w-10 place-items-center rounded-full bg-white/6 text-lg font-black leading-none text-zinc-300 transition hover:bg-white/10 hover:text-white"
                 onClick={closeModal}
                 type="button"
               >
@@ -108,12 +114,12 @@ export default function AddCashButton() {
                   onClick={() => setAmount(String(quickAmount))}
                   type="button"
                 >
-                  {formatCurrency(quickAmount)}
+                  {formatWholeCurrency(quickAmount)}
                 </button>
               ))}
             </div>
 
-            <label className="mt-6 block text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
+            <label className="mt-6 block text-sm font-bold text-zinc-400">
               Deposit amount
             </label>
             <input
