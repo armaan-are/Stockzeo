@@ -21,16 +21,6 @@ import {
 import type { ImageSourcePropType } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { Session } from "@supabase/supabase-js";
-import Svg, {
-  Circle,
-  Defs,
-  LinearGradient,
-  Line,
-  Path,
-  Stop,
-  Text as SvgText,
-} from "react-native-svg";
-
 import { stockzeoApiSource, stockzeoApiUrl } from "./config";
 import {
   completeOnboarding,
@@ -45,9 +35,9 @@ import {
   getMobileAchievements,
   getMobileChallenges,
   getMobileDashboard,
+  getMobileDashboardPerformance,
   getMobileFriends,
   getMobileSettings,
-  getMobileSupportDocs,
   getStockDetail,
   getTrendingStocks,
   joinChallenge,
@@ -76,12 +66,17 @@ import type {
   MobileDashboard,
   MobileFriends,
   MobileSettings,
-  MobileSupportDocs,
   FriendSearchResult,
   Profile,
   StockDetail,
   TrendingStock,
 } from "./lib/types";
+import {
+  MobileChart,
+  normalizeChartPoints,
+  type ChartPoint,
+  type ChartRange,
+} from "./components/MobileChart";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -303,6 +298,21 @@ function formatDateInput(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
+function toMobileChartRange(range: string): ChartRange {
+  const normalized = range.toLowerCase();
+
+  if (normalized === "1d") return "1D";
+  if (normalized === "5d") return "5D";
+  if (normalized === "1w") return "1W";
+  if (normalized === "1m") return "1M";
+  if (normalized === "3m") return "3M";
+  if (normalized === "6m") return "6M";
+  if (normalized === "ytd") return "YTD";
+  if (normalized === "1y") return "1Y";
+  if (normalized === "2y") return "2Y";
+  return "ALL";
+}
+
 function formatDisplayDate(value: unknown) {
   if (!value) return "Not set";
   const date = new Date(String(value));
@@ -339,98 +349,14 @@ function getAccountRangeCutoff(range: AccountRange) {
   return date.getTime();
 }
 
-function getDashboardRangeCutoff(range: DashboardRange) {
-  if (range === "all" || range === "custom") return null;
-
-  const date = new Date();
-
-  if (range === "1d") {
-    date.setDate(date.getDate() - 1);
-  }
-
-  if (range === "5d") {
-    date.setDate(date.getDate() - 5);
-  }
-
-  if (range === "1w") {
-    date.setDate(date.getDate() - 7);
-  }
-
-  if (range === "1m") {
-    date.setMonth(date.getMonth() - 1);
-  }
-
-  if (range === "3m") {
-    date.setMonth(date.getMonth() - 3);
-  }
-
-  if (range === "1y") {
-    date.setFullYear(date.getFullYear() - 1);
-  }
-
-  return date.getTime();
-}
-
-function getDashboardPerformancePoints({
-  customFrom,
-  customTo,
-  currentValue,
-  points,
-  range,
-}: {
-  customFrom: string;
-  customTo: string;
-  currentValue: number;
-  points: MobileDashboard["history"];
-  range: DashboardRange;
-}) {
-  const customFromTime = new Date(`${customFrom}T00:00:00`).getTime();
-  const customToTime = new Date(`${customTo}T23:59:59`).getTime();
-  const cutoff = getDashboardRangeCutoff(range);
-  const parsed = [
-    ...points
-      .filter((point) => point.recorded_on)
-      .map((point) => ({
-        timestamp: new Date(`${point.recorded_on}T12:00:00`).getTime(),
-        value: Number(point.total_value ?? 0),
-      })),
-    {
-      timestamp: Date.now(),
-      value: currentValue,
-    },
-  ]
-    .filter((point) => {
-      if (!Number.isFinite(point.timestamp)) {
-        return false;
-      }
-
-      if (range === "custom") {
-        if (
-          !Number.isFinite(customFromTime) ||
-          !Number.isFinite(customToTime) ||
-          customToTime <= customFromTime
-        ) {
-          return true;
-        }
-
-        return point.timestamp >= customFromTime && point.timestamp <= customToTime;
-      }
-
-      return !cutoff || point.timestamp >= cutoff;
-    })
-    .sort((left, right) => left.timestamp - right.timestamp)
-    .map((point) => point.value);
-
-  return parsed.length ? parsed : [currentValue];
-}
-
 function getAccountPerformancePoints(
   points: MobileAccount["history"],
   currentValue: number,
   range: AccountRange,
 ) {
   const cutoff = getAccountRangeCutoff(range);
-  const parsed = [
+  const parsed = normalizeChartPoints(
+    [
     ...points
       .filter((point) => point.recorded_on)
       .map((point) => ({
@@ -441,12 +367,109 @@ function getAccountPerformancePoints(
       timestamp: Date.now(),
       value: currentValue,
     },
-  ]
+    ],
+    (point) => point.timestamp,
+    (point) => point.value,
+  )
     .filter((point) => Number.isFinite(point.timestamp) && (!cutoff || point.timestamp >= cutoff))
-    .sort((left, right) => left.timestamp - right.timestamp)
-    .map((point) => point.value);
+    .sort((left, right) => left.timestamp - right.timestamp);
 
-  return parsed.length ? parsed : [currentValue];
+  return parsed.length ? parsed : [{ timestamp: Date.now(), value: currentValue }];
+}
+
+function getDashboardHistoryFallback(
+  points: MobileDashboard["history"],
+  currentValue: number,
+  range: DashboardRange,
+  customFrom: string,
+  customTo: string,
+) {
+  const customFromTime = new Date(`${customFrom}T00:00:00`).getTime();
+  const customToTime = new Date(`${customTo}T23:59:59`).getTime();
+  const cutoff = (() => {
+    if (range === "all" || range === "custom") return null;
+    const date = new Date();
+    if (range === "1d") date.setDate(date.getDate() - 1);
+    if (range === "5d") date.setDate(date.getDate() - 5);
+    if (range === "1w") date.setDate(date.getDate() - 7);
+    if (range === "1m") date.setMonth(date.getMonth() - 1);
+    if (range === "3m") date.setMonth(date.getMonth() - 3);
+    if (range === "1y") date.setFullYear(date.getFullYear() - 1);
+    return date.getTime();
+  })();
+  const fallback = normalizeChartPoints(
+    [
+      ...points.map((point) => ({
+        timestamp: new Date(`${point.recorded_on}T12:00:00`).getTime(),
+        value: Number(point.total_value ?? 0),
+      })),
+      { timestamp: Date.now(), value: currentValue },
+    ],
+    (point) => point.timestamp,
+    (point) => point.value,
+  ).filter((point) => {
+    if (range === "custom") {
+      return point.timestamp >= customFromTime && point.timestamp <= customToTime;
+    }
+
+    return !cutoff || point.timestamp >= cutoff;
+  });
+
+  return fallback.length ? fallback : [{ timestamp: Date.now(), value: currentValue }];
+}
+
+async function buildMobileMarketPerformanceFallback(
+  holdings: MobileDashboard["account"]["holdings"],
+  trades: MobileDashboard["account"]["trades"],
+  range: DashboardRange,
+) {
+  const symbols = holdings.map((holding) => holding.symbol.trim().toUpperCase()).filter(Boolean);
+  const details = await Promise.all(
+    symbols.map(async (symbol) => [symbol, await getStockDetail(symbol, range)] as const),
+  );
+  const candlesBySymbol = new Map(details.map(([symbol, detail]) => [symbol, detail.candles]));
+  const timestamps = Array.from(
+    new Set(details.flatMap(([, detail]) => detail.candles.map((candle) => candle.time * 1000))),
+  ).sort((left, right) => left - right);
+
+  function quantityAt(symbol: string, timestamp: number) {
+    const holding = holdings.find((item) => item.symbol.trim().toUpperCase() === symbol);
+
+    return Math.max(
+      0,
+      trades.reduce((quantity, trade) => {
+        const tradeTime = trade.created_at ? new Date(trade.created_at).getTime() : 0;
+        if (trade.symbol.trim().toUpperCase() !== symbol || !tradeTime || tradeTime <= timestamp) {
+          return quantity;
+        }
+
+        const tradedQuantity = Number(trade.quantity ?? 0);
+        return trade.side === "buy"
+          ? quantity - tradedQuantity
+          : quantity + tradedQuantity;
+      }, Number(holding?.quantity ?? 0)),
+    );
+  }
+
+  return timestamps.flatMap((timestamp) => {
+    let totalValue = 0;
+    let ownsSecurity = false;
+
+    for (const symbol of symbols) {
+      const quantity = quantityAt(symbol, timestamp);
+      if (!quantity) continue;
+
+      const candle = [...(candlesBySymbol.get(symbol) ?? [])]
+        .reverse()
+        .find((point) => point.time * 1000 <= timestamp);
+      if (!candle) return [];
+
+      ownsSecurity = true;
+      totalValue += quantity * candle.close;
+    }
+
+    return ownsSecurity ? [{ timestamp, value: Number(totalValue.toFixed(2)) }] : [];
+  });
 }
 
 export default function App() {
@@ -465,6 +488,7 @@ export default function App() {
     message: string;
   } | null>(null);
   const [pendingAccountHistoryScroll, setPendingAccountHistoryScroll] = useState(false);
+  const [isChartScrubbing, setIsChartScrubbing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [tradeSymbol, setTradeSymbol] = useState<string | null>(null);
@@ -681,6 +705,7 @@ export default function App() {
         <ScrollView
           ref={shellScrollRef}
           contentContainerStyle={styles.screenContent}
+          scrollEnabled={!isChartScrubbing}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -711,6 +736,7 @@ export default function App() {
                 error={dashboardError}
                 isOnline={isOnline}
                 onAccountChange={() => void loadDashboard()}
+                onChartScrubActiveChange={setIsChartScrubbing}
                 onNavigateTrade={openTrade}
                 onOpenAccountHistory={openAccountHistory}
                 onOpenSettings={() => {
@@ -728,6 +754,7 @@ export default function App() {
                 isOnline={isOnline}
                 onInitialSymbolHandled={() => setTradeSymbol(null)}
                 onAccountChange={() => void loadDashboard()}
+                onChartScrubActiveChange={setIsChartScrubbing}
               />
             ) : null}
             {activeTab === "challenges" ? (
@@ -748,6 +775,7 @@ export default function App() {
               <AccountScreen
                 accessToken={session.access_token}
                 isOnline={isOnline}
+                onChartScrubActiveChange={setIsChartScrubbing}
                 onHistoryLayout={(y) => {
                   if (!pendingAccountHistoryScroll) return;
                   setPendingAccountHistoryScroll(false);
@@ -1339,6 +1367,7 @@ function DashboardScreen({
   error,
   isOnline,
   onAccountChange,
+  onChartScrubActiveChange,
   onNavigateTrade,
   onOpenAccountHistory,
   onOpenSettings,
@@ -1349,6 +1378,7 @@ function DashboardScreen({
   error: string;
   isOnline: boolean;
   onAccountChange: () => void;
+  onChartScrubActiveChange: (active: boolean) => void;
   onNavigateTrade: (symbol?: string) => void;
   onOpenAccountHistory: () => void;
   onOpenSettings: () => void;
@@ -1373,29 +1403,82 @@ function DashboardScreen({
   const [isAddCashOpen, setIsAddCashOpen] = useState(false);
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
-  const [selectedRange, setSelectedRange] = useState<DashboardRange>("1m");
+  const [dashboardPerformancePoints, setDashboardPerformancePoints] = useState<ChartPoint[]>([]);
+  const [dashboardPerformanceError, setDashboardPerformanceError] = useState("");
+  const [dashboardPerformanceLoading, setDashboardPerformanceLoading] = useState(true);
+  const [selectedRange, setSelectedRange] = useState<DashboardRange>("1d");
   const [customFrom, setCustomFrom] = useState(() => {
     const date = new Date();
     date.setMonth(date.getMonth() - 1);
     return formatDateInput(date);
   });
   const [customTo, setCustomTo] = useState(() => formatDateInput(new Date()));
+  const fallbackPerformancePoints = getDashboardHistoryFallback(
+    dashboard?.history ?? [],
+    accountBalance,
+    selectedRange,
+    customFrom,
+    customTo,
+  );
+  const visibleDashboardPerformancePoints = dashboardPerformancePoints.length
+    ? dashboardPerformancePoints
+    : holdings.length
+      ? []
+      : fallbackPerformancePoints;
   const showOnboarding = dashboard?.profile?.has_completed_onboarding === false;
-  const dashboardPerformancePoints = dashboard
-    ? getDashboardPerformancePoints({
-        customFrom,
-        customTo,
-        currentValue: accountBalance,
-        points: dashboard.history,
-        range: selectedRange,
-      })
-    : [];
-
   useEffect(() => {
     if (showOnboarding) {
       setIsOnboardingOpen(true);
     }
   }, [showOnboarding]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    setDashboardPerformancePoints([]);
+    setDashboardPerformanceError("");
+    setDashboardPerformanceLoading(true);
+    getMobileDashboardPerformance(accessToken, selectedRange)
+      .then((payload) => {
+        if (cancelled) return;
+        setDashboardPerformancePoints(
+          normalizeChartPoints(
+            payload.points,
+            (point) => point.timestamp,
+            (point) => point.total_value,
+          ),
+        );
+        setDashboardPerformanceLoading(false);
+      })
+      .catch(async (performanceError) => {
+        try {
+          const fallback = await buildMobileMarketPerformanceFallback(
+            holdings,
+            trades,
+            selectedRange,
+          );
+          if (!cancelled) {
+            setDashboardPerformancePoints(fallback);
+            setDashboardPerformanceError(fallback.length ? "" : "No market performance is available.");
+          }
+        } catch {
+          if (!cancelled) {
+            setDashboardPerformancePoints([]);
+            setDashboardPerformanceError(
+              performanceError instanceof Error
+                ? performanceError.message
+                : "Unable to load market performance.",
+            );
+          }
+        } finally {
+          if (!cancelled) setDashboardPerformanceLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, dashboard, selectedRange]);
 
   if (error) {
     return <Notice title="Unable to load account" body={error} />;
@@ -1421,6 +1504,7 @@ function DashboardScreen({
 
       <OnboardingFlowModal
         accessToken={accessToken}
+        canSkip={false}
         initialOpen={isOnboardingOpen}
         isOnline={isOnline}
         onClose={() => setIsOnboardingOpen(false)}
@@ -1431,7 +1515,20 @@ function DashboardScreen({
       />
 
       <View style={styles.webSection}>
-        <MiniChart points={dashboardPerformancePoints} />
+        <MobileChart
+          compact
+          data={visibleDashboardPerformancePoints}
+          onScrubActiveChange={onChartScrubActiveChange}
+          positive
+          range={toMobileChartRange(selectedRange)}
+          websiteScale
+        />
+        {holdings.length && dashboardPerformanceLoading ? (
+          <Text style={styles.chartStatusText}>Loading market performance...</Text>
+        ) : null}
+        {holdings.length && dashboardPerformanceError ? (
+          <Text style={styles.chartStatusText}>{dashboardPerformanceError}</Text>
+        ) : null}
         {selectedRange === "custom" ? (
           <View style={styles.customDateGrid}>
             <View style={styles.fieldGroup}>
@@ -1463,14 +1560,14 @@ function DashboardScreen({
                 key={range.value}
                 onPress={() => setSelectedRange(range.value)}
                 style={[
-                  styles.rangeSegment,
-                  selectedRange === range.value ? styles.activeRangeSegment : null,
+                  styles.chartRangeSegment,
+                  selectedRange === range.value ? styles.activeChartRangeSegment : null,
                 ]}
               >
                 <Text
                   style={[
-                    styles.rangeText,
-                    selectedRange === range.value ? styles.activeRangeText : null,
+                    styles.chartRangeText,
+                    selectedRange === range.value ? styles.activeChartRangeText : null,
                   ]}
                 >
                   {range.label}
@@ -1656,6 +1753,7 @@ function TradeScreen({
   onClearChallenge,
   onInitialSymbolHandled,
   onAccountChange,
+  onChartScrubActiveChange,
 }: {
   accessToken: string;
   challengeTarget: ChallengeSnapshot | null;
@@ -1665,6 +1763,7 @@ function TradeScreen({
   onClearChallenge: () => void;
   onInitialSymbolHandled: () => void;
   onAccountChange: () => void;
+  onChartScrubActiveChange: (active: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MarketSearchResult[]>([]);
@@ -1677,6 +1776,7 @@ function TradeScreen({
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [orderMode, setOrderMode] = useState<"dollars" | "shares">("dollars");
   const [range, setRange] = useState<StockRange>("6m");
+  const [scrubbedStockPoint, setScrubbedStockPoint] = useState<ChartPoint | null>(null);
   const [customFrom, setCustomFrom] = useState(() => {
     const date = new Date();
     date.setMonth(date.getMonth() - 6);
@@ -1796,6 +1896,23 @@ function TradeScreen({
   }
 
   const quote = detail?.quote;
+  const stockChartPoints = normalizeChartPoints(
+    detail?.candles ?? [],
+    (candle) => candle.time * 1000,
+    (candle) => candle.close,
+  );
+  const stockLatestPoint = stockChartPoints[stockChartPoints.length - 1];
+  const stockFirstPoint = stockChartPoints[0];
+  const displayedStockValue =
+    scrubbedStockPoint?.value ?? quote?.currentPrice ?? stockLatestPoint?.value ?? 0;
+  const displayedStockChange =
+    scrubbedStockPoint && stockFirstPoint
+      ? scrubbedStockPoint.value - stockFirstPoint.value
+      : Number(quote?.change ?? 0);
+  const displayedStockChangePercent =
+    scrubbedStockPoint && stockFirstPoint?.value
+      ? (displayedStockChange / stockFirstPoint.value) * 100
+      : Number(quote?.changePercent ?? 0);
   const accountCash = challengeTarget?.account?.cash_balance ?? dashboard?.account.portfolio?.cash_balance;
   const accountTotal = challengeTarget?.account?.total_value ?? dashboard?.account.portfolio?.total_value;
   const challengePosition = challengeTarget?.holdings.find(
@@ -1996,20 +2113,26 @@ function TradeScreen({
           <Text style={styles.tradePageTitle}>{selectedSymbol}</Text>
           <Text style={styles.stockCompanyName}>{detail?.profile.name || "Loading company"}</Text>
         </View>
-        <Text style={styles.securitiesValue}>{formatCurrency(quote?.currentPrice)}</Text>
+        <Text style={styles.securitiesValue}>{formatCurrency(displayedStockValue)}</Text>
         <Text
           style={[
             styles.changeText,
-            Number(quote?.change ?? 0) >= 0 ? styles.positive : styles.negative,
+            displayedStockChange >= 0 ? styles.positive : styles.negative,
           ]}
         >
-          {Number(quote?.change ?? 0) >= 0 ? "+" : ""}
-          {formatCurrency(quote?.change)} {formatPercent(quote?.changePercent)}
+          {displayedStockChange >= 0 ? "+" : ""}
+          {formatCurrency(displayedStockChange)} {formatPercent(displayedStockChangePercent)}
         </Text>
       </View>
 
       <View style={styles.webSection}>
-        <StockPriceChart candles={detail?.candles ?? []} range={range} />
+        <MobileChart
+          data={stockChartPoints}
+          onScrubActiveChange={onChartScrubActiveChange}
+          onScrub={setScrubbedStockPoint}
+          onScrubEnd={() => setScrubbedStockPoint(null)}
+          range={toMobileChartRange(range)}
+        />
         <ScrollView
           contentContainerStyle={styles.stockRangeRailContent}
           horizontal
@@ -2021,14 +2144,14 @@ function TradeScreen({
               key={nextRange.value}
               onPress={() => setRange(nextRange.value)}
               style={[
-                styles.rangeSegment,
-                range === nextRange.value ? styles.activeSegment : null,
+                styles.chartRangeSegment,
+                range === nextRange.value ? styles.activeChartRangeSegment : null,
               ]}
             >
               <Text
                 style={[
-                  styles.rangeText,
-                  range === nextRange.value ? styles.activeSegmentText : null,
+                  styles.chartRangeText,
+                  range === nextRange.value ? styles.activeChartRangeText : null,
                 ]}
               >
                 {nextRange.label}
@@ -3249,18 +3372,21 @@ const challengeRules = [
 function AccountScreen({
   accessToken,
   isOnline,
+  onChartScrubActiveChange,
   onHistoryLayout,
   onOpenTrade,
   refreshNonce,
 }: {
   accessToken: string;
   isOnline: boolean;
+  onChartScrubActiveChange: (active: boolean) => void;
   onHistoryLayout: (y: number) => void;
   onOpenTrade: (symbol: string) => void;
   refreshNonce: number;
 }) {
   const [accountPayload, setAccountPayload] = useState<MobileAccount | null>(null);
   const [accountRange, setAccountRange] = useState<AccountRange>("1m");
+  const [scrubbedAccountPoint, setScrubbedAccountPoint] = useState<ChartPoint | null>(null);
   const [message, setMessage] = useState("");
   const [cashOutHolding, setCashOutHolding] = useState<MobileAccount["account"]["holdings"][number] | null>(null);
   const [showAllHoldings, setShowAllHoldings] = useState(false);
@@ -3319,12 +3445,15 @@ function AccountScreen({
   const totalAccount = cash + securitiesValue;
   const startingBalance = Number(portfolio?.starting_balance ?? totalAccount);
   const allTimeGain = totalAccount - startingBalance;
-  const allTimePercent = startingBalance > 0 ? (allTimeGain / startingBalance) * 100 : 0;
   const performancePoints = getAccountPerformancePoints(
     accountPayload.history,
     totalAccount,
     accountRange,
   );
+  const displayedAccountValue = scrubbedAccountPoint?.value ?? totalAccount;
+  const displayedAccountGain = displayedAccountValue - startingBalance;
+  const displayedAccountPercent =
+    startingBalance > 0 ? (displayedAccountGain / startingBalance) * 100 : 0;
   const profileName =
     [accountPayload.profile?.["First Name"], accountPayload.profile?.["Last Name"]]
       .map((part) => part?.trim())
@@ -3338,17 +3467,17 @@ function AccountScreen({
     <View style={styles.stack}>
       <View style={styles.webSection}>
         <Text style={styles.tradePageTitle}>Account</Text>
-        <Text style={styles.accountValue}>{formatCurrency(totalAccount)}</Text>
+        <Text style={styles.accountValue}>{formatCurrency(displayedAccountValue)}</Text>
         <Text style={styles.cardCopy}>
           {profileName} · {accountPayload.profile?.email || accountPayload.user.email}
         </Text>
         <Text
           style={[
             styles.accountGain,
-            allTimeGain >= 0 ? styles.positive : styles.negative,
+            displayedAccountGain >= 0 ? styles.positive : styles.negative,
           ]}
         >
-          {formatCurrency(allTimeGain)} {formatPercent(allTimePercent)}
+          {formatCurrency(displayedAccountGain)} {formatPercent(displayedAccountPercent)}
         </Text>
         <View style={styles.webMetricGrid}>
           <WebMetric label="Cash" value={formatCurrency(cash)} />
@@ -3372,20 +3501,20 @@ function AccountScreen({
             </Text>
           </View>
         </View>
-        <View style={styles.segmented}>
+        <View style={styles.chartRangeRow}>
           {accountRanges.map((range) => (
             <Pressable
               key={range.value}
               onPress={() => setAccountRange(range.value)}
               style={[
-                styles.segment,
-                accountRange === range.value ? styles.activeSegment : null,
+                styles.chartRangeSegment,
+                accountRange === range.value ? styles.activeChartRangeSegment : null,
               ]}
             >
               <Text
                 style={[
-                  styles.segmentText,
-                  accountRange === range.value ? styles.activeSegmentText : null,
+                  styles.chartRangeText,
+                  accountRange === range.value ? styles.activeChartRangeText : null,
                 ]}
               >
                 {range.label}
@@ -3393,7 +3522,13 @@ function AccountScreen({
             </Pressable>
           ))}
         </View>
-        <MiniChart points={performancePoints} />
+        <MobileChart
+          data={performancePoints}
+          onScrubActiveChange={onChartScrubActiveChange}
+          onScrub={setScrubbedAccountPoint}
+          onScrubEnd={() => setScrubbedAccountPoint(null)}
+          range={toMobileChartRange(accountRange)}
+        />
       </View>
 
       <PlainSection title="Detailed holdings" meta={`${holdings.length} positions`}>
@@ -4080,9 +4215,6 @@ function SettingsScreen({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [campusEmail, setCampusEmail] = useState("");
-  const [supportDocs, setSupportDocs] = useState<MobileSupportDocs | null>(null);
-  const [supportDocsError, setSupportDocsError] = useState("");
-  const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isEditingEmail, setIsEditingEmail] = useState(false);
   const [isEditingPassword, setIsEditingPassword] = useState(false);
@@ -4115,20 +4247,6 @@ function SettingsScreen({
       })
       .catch(() => setSettings(null));
   }, [accessToken]);
-
-  useEffect(() => {
-    getMobileSupportDocs()
-      .then((nextSupportDocs) => {
-        setSupportDocs(nextSupportDocs);
-        setSupportDocsError("");
-      })
-      .catch((error) => {
-        setSupportDocs(null);
-        setSupportDocsError(
-          error instanceof Error ? error.message : "Support docs are unavailable.",
-        );
-      });
-  }, []);
 
   async function runSettingsAction(body: Record<string, unknown>) {
     if (!isOnline) {
@@ -4444,6 +4562,7 @@ function SettingsScreen({
 
       <OnboardingFlowModal
         accessToken={accessToken}
+        canSkip
         initialOpen={isOnboardingOpen}
         isOnline={isOnline}
         onClose={() => setIsOnboardingOpen(false)}
@@ -4488,18 +4607,14 @@ function SettingsScreen({
         }
       />
 
-      <PlainSection title="Support" meta="Native popup">
-        <Pressable onPress={() => setIsSupportOpen(true)} style={styles.moreButton}>
+      <PlainSection title="Support" meta="Stockzeo.com">
+        <Pressable
+          onPress={() => void openExternalUrl(`${stockzeoApiUrl}/support`)}
+          style={styles.moreButton}
+        >
           <Text style={styles.moreButtonText}>Launch support</Text>
         </Pressable>
-        {supportDocsError ? <Text style={styles.emptyText}>{supportDocsError}</Text> : null}
       </PlainSection>
-
-      <SupportDocsModal
-        isOpen={isSupportOpen}
-        onClose={() => setIsSupportOpen(false)}
-        supportDocs={supportDocs}
-      />
     </View>
   );
 }
@@ -5478,12 +5593,14 @@ function CashOutModal({
 
 function OnboardingFlowModal({
   accessToken,
+  canSkip,
   initialOpen,
   isOnline,
   onClose,
   onComplete,
 }: {
   accessToken: string;
+  canSkip: boolean;
   initialOpen: boolean;
   isOnline: boolean;
   onClose: () => void;
@@ -5531,105 +5648,126 @@ function OnboardingFlowModal({
   }
 
   return (
-    <Modal animationType="fade" onRequestClose={onClose} visible={initialOpen}>
-      <SafeAreaView edges={["top", "bottom"]} style={styles.onboardingRoot}>
-        <View style={styles.onboardingProgressTrack}>
-          <View
-            style={[
-              styles.onboardingProgressFill,
-              { width: `${progressPercent}%` },
-            ]}
-          />
-        </View>
-        <Text style={styles.onboardingStepText}>
-          Step {activeIndex + 1} of {onboardingSteps.length}
-        </Text>
-
-        <View style={styles.onboardingHeader}>
-          <Image
-            resizeMode="contain"
-            source={require("../assets/logo.png")}
-            style={styles.onboardingLogo}
-          />
-          <Pressable disabled={saving} onPress={finish} style={styles.onboardingSkip}>
-            <Text style={styles.onboardingSkipText}>Skip setup</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.onboardingBody}>
-          {activeStep.label === "Welcome" ? (
-            <Image
-              resizeMode="contain"
-              source={require("../assets/logo.png")}
-              style={styles.onboardingHeroLogo}
+    <Modal
+      animationType="fade"
+      onRequestClose={() => {
+        if (canSkip) onClose();
+      }}
+      visible={initialOpen}
+    >
+      <SafeAreaProvider>
+        <SafeAreaView edges={["top", "bottom"]} style={styles.onboardingRoot}>
+          <View style={styles.onboardingProgressTrack}>
+            <View
+              style={[
+                styles.onboardingProgressFill,
+                { width: `${progressPercent}%` },
+              ]}
             />
-          ) : (
-            <PixelIcon path={activeStep.icon} size={92} />
-          )}
-          <Text style={styles.onboardingTitle}>{activeStep.title}</Text>
-          <Text style={styles.onboardingCopy}>{activeStep.body}</Text>
+          </View>
+          <Text style={styles.onboardingStepText}>
+            Step {activeIndex + 1} of {onboardingSteps.length}
+          </Text>
 
-          {activeStep.label === "Add cash" ? (
-            <View style={styles.onboardingExample}>
-              <Text style={styles.modalLabel}>Starting cash</Text>
-              <View style={styles.onboardingPresetRow}>
-                {[100, 250, 500, 1000].map((amount) => (
-                  <Pressable
-                    key={amount}
-                    onPress={() => setCashPreset(amount)}
-                    style={[
-                      styles.onboardingPresetButton,
-                      fundingAmount === amount ? styles.onboardingPresetActive : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.onboardingPresetText,
-                        fundingAmount === amount ? styles.onboardingPresetTextActive : null,
-                      ]}
-                    >
-                      {formatWholeCurrency(amount)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={[styles.modalHelp, overLimitMessage ? styles.warningText : null]}>
-                {overLimitMessage || "Up to $1,000 during setup. This is not real money."}
-              </Text>
+          {activeIndex > 0 || canSkip ? (
+            <View style={styles.onboardingHeader}>
+              {activeIndex > 0 ? (
+                <Image
+                  resizeMode="contain"
+                  source={require("../assets/logo.png")}
+                  style={styles.onboardingLogo}
+                />
+              ) : (
+                <View />
+              )}
+              {canSkip ? (
+                <Pressable disabled={saving} onPress={onClose} style={styles.onboardingSkip}>
+                  <Text style={styles.onboardingSkipText}>Close</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
 
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        </View>
+          <ScrollView
+            contentContainerStyle={styles.onboardingBody}
+            showsVerticalScrollIndicator={false}
+            style={styles.onboardingBodyScroll}
+          >
+            {activeStep.label === "Welcome" ? (
+              <Image
+                resizeMode="contain"
+                source={require("../assets/logo.png")}
+                style={styles.onboardingHeroLogo}
+              />
+            ) : (
+              <PixelIcon path={activeStep.icon} size={92} />
+            )}
+            <Text style={styles.onboardingTitle}>{activeStep.title}</Text>
+            <Text style={styles.onboardingCopy}>{activeStep.body}</Text>
 
-        <View style={styles.onboardingFooter}>
-          <Pressable
-            disabled={saving || activeIndex === 0}
-            onPress={() => setActiveIndex((index) => Math.max(0, index - 1))}
-            style={[styles.onboardingFooterButton, activeIndex === 0 ? styles.disabled : null]}
-          >
-            <Text style={styles.onboardingFooterText}>Back</Text>
-          </Pressable>
-          <Pressable
-            disabled={saving || (isLastStep && !isOnline)}
-            onPress={() => {
-              if (isLastStep) {
-                void finish();
-                return;
-              }
-              setActiveIndex((index) => Math.min(onboardingSteps.length - 1, index + 1));
-            }}
-            style={[
-              styles.onboardingPrimaryButton,
-              isLastStep && !isOnline ? styles.disabled : null,
-            ]}
-          >
-            <Text style={styles.onboardingPrimaryText}>
-              {saving ? "Saving..." : isLastStep ? "Start trading" : "Continue"}
-            </Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+            {activeStep.label === "Add cash" ? (
+              <View style={styles.onboardingExample}>
+                <Text style={styles.onboardingCashLabel}>Set starting cash</Text>
+                <View style={styles.onboardingPresetRow}>
+                  {[100, 250, 500, 1000].map((amount) => (
+                    <Pressable
+                      key={amount}
+                      onPress={() => setCashPreset(amount)}
+                      style={[
+                        styles.onboardingPresetButton,
+                        fundingAmount === amount ? styles.onboardingPresetActive : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.onboardingPresetText,
+                          fundingAmount === amount ? styles.onboardingPresetTextActive : null,
+                        ]}
+                      >
+                        {formatWholeCurrency(amount)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={[styles.modalHelp, overLimitMessage ? styles.warningText : null]}>
+                  {overLimitMessage ||
+                    `Add ${formatWholeCurrency(fundingAmount)} to your account. This is not real money.`}
+                </Text>
+              </View>
+            ) : null}
+
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          </ScrollView>
+
+          <View style={styles.onboardingFooter}>
+            <Pressable
+              disabled={saving || activeIndex === 0}
+              onPress={() => setActiveIndex((index) => Math.max(0, index - 1))}
+              style={[styles.onboardingFooterButton, activeIndex === 0 ? styles.disabled : null]}
+            >
+              <Text style={styles.onboardingFooterText}>Back</Text>
+            </Pressable>
+            <Pressable
+              disabled={saving || (isLastStep && !isOnline)}
+              onPress={() => {
+                if (isLastStep) {
+                  void finish();
+                  return;
+                }
+                setActiveIndex((index) => Math.min(onboardingSteps.length - 1, index + 1));
+              }}
+              style={[
+                styles.onboardingPrimaryButton,
+                isLastStep && !isOnline ? styles.disabled : null,
+              ]}
+            >
+              <Text style={styles.onboardingPrimaryText}>
+                {saving ? "Saving..." : isLastStep ? "Start trading" : "Continue"}
+              </Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
@@ -5721,60 +5859,6 @@ function DeleteAccountModal({
           </View>
         </View>
       </View>
-    </Modal>
-  );
-}
-
-function SupportDocsModal({
-  isOpen,
-  onClose,
-  supportDocs,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  supportDocs: MobileSupportDocs | null;
-}) {
-  const topLevel = supportDocs?.topLevel ?? [];
-
-  return (
-    <Modal animationType="slide" onRequestClose={onClose} transparent visible={isOpen}>
-      <SafeAreaView style={styles.modalScrim}>
-        <View style={styles.supportBrowserModal}>
-          <View style={styles.modalHeader}>
-            <View style={styles.rowMain}>
-              <Text style={styles.modalTitle}>Support</Text>
-              <Text style={styles.modalHelp}>StockZeo support docs</Text>
-            </View>
-            <Pressable onPress={onClose} style={styles.modalClose}>
-              <Text style={styles.modalCloseText}>x</Text>
-            </Pressable>
-          </View>
-          <ScrollView contentContainerStyle={styles.modalRows}>
-            {topLevel.map((doc) => (
-              <WebListRow
-                detail={doc.description || doc.path}
-                key={`support-top-${doc.path}`}
-                label={doc.title}
-                value=""
-              />
-            ))}
-            {supportDocs?.groups.map((group) => (
-              <View key={`support-group-${group.label}`} style={styles.supportDocsGroup}>
-                <Text style={styles.supportDocsGroupLabel}>{group.label}</Text>
-                {group.items.map((doc) => (
-                  <WebListRow
-                    detail={doc.description || doc.path}
-                    key={`support-doc-${doc.path}`}
-                    label={doc.title}
-                    value=""
-                  />
-                ))}
-              </View>
-            ))}
-            {!supportDocs ? <EmptyState text="Support docs are loading." /> : null}
-          </ScrollView>
-        </View>
-      </SafeAreaView>
     </Modal>
   );
 }
@@ -5957,343 +6041,6 @@ function Notice({ body, title }: { body: string; title: string }) {
   );
 }
 
-function formatStockChartDate(time: number) {
-  return new Date(time * 1000).toLocaleString("en-US", {
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    month: "short",
-    timeZoneName: "short",
-    year: "numeric",
-  });
-}
-
-function formatStockTickLabel(time: number, range: StockRange) {
-  const date = new Date(time * 1000);
-
-  if (range === "1d") {
-    return date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  }
-
-  if (range === "1w") {
-    return date.toLocaleDateString("en-US", {
-      weekday: "short",
-    });
-  }
-
-  if (["1y", "2y", "5y", "10y", "all"].includes(range)) {
-    return date.toLocaleDateString("en-US", {
-      year: "numeric",
-    });
-  }
-
-  return date.toLocaleDateString("en-US", {
-    day: "numeric",
-    month: "short",
-  });
-}
-
-function getStockTickIndexes(pointCount: number, range: StockRange) {
-  if (pointCount <= 1) {
-    return [0];
-  }
-
-  const tickCount =
-    range === "1d" || range === "1w"
-      ? 5
-      : range === "all" || range === "10y" || range === "5y"
-        ? 6
-        : 4;
-  const lastIndex = pointCount - 1;
-
-  return Array.from({ length: tickCount }, (_, index) =>
-    Math.round((index / (tickCount - 1)) * lastIndex),
-  ).filter((index, position, indexes) => indexes.indexOf(index) === position);
-}
-
-function getStockTickAnchor(index: number, total: number) {
-  if (index === 0) return "start";
-  if (index === total - 1) return "end";
-  return "middle";
-}
-
-function StockPriceChart({
-  candles,
-  range,
-}: {
-  candles: StockDetail["candles"];
-  range: StockRange;
-}) {
-  const points = candles
-    .filter((candle) => Number.isFinite(candle.close) && Number.isFinite(candle.time))
-    .sort((left, right) => left.time - right.time);
-
-  if (!points.length) {
-    return (
-      <View style={[styles.chart, styles.stockChartEmpty]}>
-        <Text style={styles.emptyText}>Loading range</Text>
-      </View>
-    );
-  }
-
-  const width = 720;
-  const height = 260;
-  const left = 46;
-  const right = 62;
-  const top = 18;
-  const bottom = 42;
-  const usableWidth = width - left - right;
-  const usableHeight = height - top - bottom;
-  const closes = points.map((point) => point.close);
-  const lows = points.map((point) => point.low ?? point.close);
-  const highs = points.map((point) => point.high ?? point.close);
-  const rawMin = Math.min(...lows, ...closes);
-  const rawMax = Math.max(...highs, ...closes);
-  const rawSpread = Math.max(rawMax - rawMin, Math.abs(rawMax) * 0.015, 1);
-  const min = Math.max(0, rawMin - rawSpread * 0.12);
-  const max = rawMax + rawSpread * 0.12;
-  const spread = Math.max(max - min, 1);
-  const coordinates = points.map((point, index) => {
-    const x =
-      points.length === 1
-        ? left + usableWidth / 2
-        : left + (index / (points.length - 1)) * usableWidth;
-    const y = top + (1 - (point.close - min) / spread) * usableHeight;
-
-    return { ...point, x, y };
-  });
-  const linePath = coordinates
-    .map(
-      (point, index) =>
-        `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`,
-    )
-    .join(" ");
-  const baseY = height - bottom;
-  const fillPath = linePath
-    ? `${linePath} L ${coordinates[coordinates.length - 1].x.toFixed(2)} ${baseY} L ${coordinates[0].x.toFixed(2)} ${baseY} Z`
-    : "";
-  const yTicks = [max, min + spread * 0.66, min + spread * 0.33, min].map(
-    (value) => ({
-      label: formatCurrency(value),
-      y: top + (1 - (value - min) / spread) * usableHeight,
-    }),
-  );
-  const xTicks = getStockTickIndexes(points.length, range).map((index) => ({
-    label: formatStockTickLabel(points[index].time, range),
-    x: coordinates[index].x,
-  }));
-  const latest = coordinates[coordinates.length - 1];
-
-  return (
-    <View style={styles.stockChartWrap}>
-      <View style={styles.stockChartReadout}>
-        <Text style={styles.stockChartDate}>{formatStockChartDate(latest.time)}</Text>
-        <Text style={styles.stockChartPrice}>{formatCurrency(latest.close)}</Text>
-      </View>
-      <View style={styles.chart}>
-        <Svg height="100%" viewBox={`0 0 ${width} ${height}`} width="100%">
-          <Defs>
-            <LinearGradient id="stockDetailChartFill" x1="0" x2="0" y1="0" y2="1">
-              <Stop offset="0" stopColor="#22C55E" stopOpacity="0.34" />
-              <Stop offset="0.7" stopColor="#22C55E" stopOpacity="0.08" />
-              <Stop offset="1" stopColor="#22C55E" stopOpacity="0" />
-            </LinearGradient>
-          </Defs>
-          {yTicks.map((tick, index) => (
-            <Line
-              key={`stock-y-grid-${index}`}
-              stroke="rgba(255,255,255,0.09)"
-              strokeWidth="1"
-              x1={left}
-              x2={width - right}
-              y1={tick.y}
-              y2={tick.y}
-            />
-          ))}
-          {xTicks.map((tick, index) => (
-            <Line
-              key={`stock-x-grid-${index}`}
-              stroke="rgba(255,255,255,0.07)"
-              strokeWidth="1"
-              x1={tick.x}
-              x2={tick.x}
-              y1={top}
-              y2={height - bottom}
-            />
-          ))}
-          <Line
-            stroke="rgba(255,255,255,0.22)"
-            strokeWidth="1"
-            x1={left}
-            x2={width - right}
-            y1={height - bottom}
-            y2={height - bottom}
-          />
-          {fillPath ? <Path d={fillPath} fill="url(#stockDetailChartFill)" /> : null}
-          {linePath ? (
-            <Path
-              d={linePath}
-              fill="none"
-              stroke="#22C55E"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="4"
-            />
-          ) : null}
-          {yTicks.map((tick, index) => (
-            <SvgText
-              fill="rgba(255,255,255,0.55)"
-              fontSize="16"
-              fontWeight="700"
-              key={`stock-y-label-${index}`}
-              textAnchor="start"
-              x={width - right + 12}
-              y={tick.y + 5}
-            >
-              {tick.label}
-            </SvgText>
-          ))}
-          {xTicks.map((tick, index) => (
-            <SvgText
-              fill="rgba(255,255,255,0.5)"
-              fontSize="16"
-              fontWeight="700"
-              key={`stock-x-label-${index}`}
-              textAnchor={getStockTickAnchor(index, xTicks.length)}
-              x={tick.x}
-              y={height - 10}
-            >
-              {tick.label}
-            </SvgText>
-          ))}
-          <Line
-            stroke="rgba(34,197,94,0.52)"
-            strokeWidth="1"
-            x1={latest.x}
-            x2={latest.x}
-            y1={top}
-            y2={height - bottom}
-          />
-          <Circle
-            cx={latest.x}
-            cy={latest.y}
-            fill="#0B1426"
-            r="7"
-            stroke="#22C55E"
-            strokeWidth="4"
-          />
-        </Svg>
-      </View>
-    </View>
-  );
-}
-
-function MiniChart({ points }: { points: number[] }) {
-  const cleanPoints = points.filter((point) => Number.isFinite(point));
-  const values = cleanPoints.length ? cleanPoints : [100000, 100000, 100000];
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const spread = Math.max(max - min, Math.abs(max) * 0.012, 100);
-  const chartMin = min >= 0 ? Math.max(0, min - spread * 0.12) : min - spread * 0.12;
-  const chartMax = max + spread * 0.12;
-  const chartSpread = Math.max(chartMax - chartMin, 1);
-  const width = 720;
-  const height = 260;
-  const left = 46;
-  const right = 62;
-  const top = 18;
-  const bottom = 42;
-  const usableWidth = width - left - right;
-  const usableHeight = height - top - bottom;
-  const visible = values.slice(-80);
-  const coordinates = visible.map((value, index) => {
-    const x =
-      visible.length === 1
-        ? left + usableWidth / 2
-        : left + (index / (visible.length - 1)) * usableWidth;
-    const y = top + (1 - (value - chartMin) / chartSpread) * usableHeight;
-
-    return { value, x, y };
-  });
-  const linePath = coordinates
-    .map(
-      (point, index) =>
-        `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`,
-    )
-    .join(" ");
-  const baseY = height - bottom;
-  const fillPath = linePath
-    ? `${linePath} L ${coordinates[coordinates.length - 1].x.toFixed(2)} ${baseY} L ${coordinates[0].x.toFixed(2)} ${baseY} Z`
-    : "";
-  const yTicks = [chartMax, chartMin + chartSpread * 0.66, chartMin + chartSpread * 0.33, chartMin].map(
-    (value) => ({
-      label: formatCurrency(value),
-      y: top + (1 - (value - chartMin) / chartSpread) * usableHeight,
-    }),
-  );
-
-  return (
-    <View style={styles.chart}>
-      <Svg height="100%" viewBox={`0 0 ${width} ${height}`} width="100%">
-        <Defs>
-          <LinearGradient id="stockzeoChartFill" x1="0" x2="0" y1="0" y2="1">
-            <Stop offset="0" stopColor="#5EE9B4" stopOpacity="0.28" />
-            <Stop offset="1" stopColor="#5EE9B4" stopOpacity="0.02" />
-          </LinearGradient>
-        </Defs>
-        {yTicks.map((tick, index) => (
-          <Line
-            key={`grid-${index}`}
-            stroke="rgba(255,255,255,0.09)"
-            strokeWidth="1"
-            x1={left}
-            x2={width - right}
-            y1={tick.y}
-            y2={tick.y}
-          />
-        ))}
-        {yTicks.map((tick, index) => (
-          <SvgText
-            fill="#71717A"
-            fontSize="18"
-            fontWeight="700"
-            key={`tick-${index}`}
-            textAnchor="start"
-            x={width - right + 12}
-            y={tick.y + 6}
-          >
-            {tick.label}
-          </SvgText>
-        ))}
-        {fillPath ? <Path d={fillPath} fill="url(#stockzeoChartFill)" /> : null}
-        {linePath ? (
-          <Path
-            d={linePath}
-            fill="none"
-            stroke="#5EE9B4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="5"
-          />
-        ) : null}
-        {coordinates.length ? (
-          <Circle
-            cx={coordinates[coordinates.length - 1].x}
-            cy={coordinates[coordinates.length - 1].y}
-            fill="#0B1426"
-            r="7"
-            stroke="#5EE9B4"
-            strokeWidth="4"
-          />
-        ) : null}
-      </Svg>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   root: {
     backgroundColor: "#0B1426",
@@ -6307,8 +6054,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "space-between",
+    marginHorizontal: -12,
     paddingBottom: 6,
-    paddingHorizontal: 20,
+    paddingHorizontal: 0,
     paddingTop: 4,
   },
   nativeBrandLockup: {
@@ -6322,8 +6070,8 @@ const styles = StyleSheet.create({
     width: 24,
   },
   nativeBrandLogoWide: {
-    height: 32,
-    width: 142,
+    height: 39,
+    width: 104,
   },
   nativeBrandText: {
     color: "#FFFFFF",
@@ -6922,6 +6670,40 @@ const styles = StyleSheet.create({
   },
   stockRangeRailContent: {
     gap: 4,
+  },
+  chartRangeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  chartRangeSegment: {
+    alignItems: "center",
+    borderColor: "rgba(255,255,255,0.07)",
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: "center",
+    minHeight: 42,
+    minWidth: 48,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  activeChartRangeSegment: {
+    backgroundColor: "rgba(94,233,180,0.14)",
+    borderColor: "rgba(94,233,180,0.42)",
+  },
+  chartRangeText: {
+    color: "#7F8A9F",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  activeChartRangeText: {
+    color: "#5EE9B4",
+  },
+  chartStatusText: {
+    color: "#7F8A9F",
+    fontSize: 11,
+    fontWeight: "700",
+    marginTop: -8,
   },
   rangeSegment: {
     borderRadius: 999,
@@ -7564,14 +7346,19 @@ const styles = StyleSheet.create({
   onboardingPresetRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 12,
   },
   onboardingPresetButton: {
+    alignItems: "center",
     borderColor: "rgba(255, 255, 255, 0.12)",
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
+    flexBasis: "47%",
+    flexGrow: 1,
+    justifyContent: "center",
+    minHeight: 60,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   onboardingPresetActive: {
     backgroundColor: "rgba(17, 185, 130, 0.1)",
@@ -7579,8 +7366,8 @@ const styles = StyleSheet.create({
   },
   onboardingPresetText: {
     color: "#93A3BD",
-    fontSize: 13,
-    fontWeight: "700",
+    fontSize: 17,
+    fontWeight: "800",
   },
   onboardingPresetTextActive: {
     color: "#FFFFFF",
@@ -7694,38 +7481,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingVertical: 18,
   },
-  supportDocsGroup: {
-    gap: 6,
-    paddingVertical: 6,
-  },
-  supportDocsGroupLabel: {
-    color: "#5EE9B4",
-    fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 1.4,
-    paddingHorizontal: 2,
-    textTransform: "uppercase",
-  },
-  supportBrowserModal: {
-    backgroundColor: "#0B1426",
-    borderColor: "rgba(94, 233, 180, 0.18)",
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 18,
-    padding: 22,
-    width: "100%",
-  },
-  supportBrowserUrl: {
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
-    borderColor: "rgba(255, 255, 255, 0.1)",
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    color: "#93A3BD",
-    fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 19,
-    padding: 14,
-  },
   dangerOutlineButton: {
     borderColor: "rgba(252, 165, 165, 0.3)",
     borderRadius: 999,
@@ -7808,6 +7563,8 @@ const styles = StyleSheet.create({
   onboardingRoot: {
     backgroundColor: "#0B1426",
     flex: 1,
+    paddingBottom: 8,
+    paddingTop: 8,
   },
   onboardingProgressTrack: {
     backgroundColor: "rgba(255, 255, 255, 0.1)",
@@ -7854,8 +7611,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
   },
-  onboardingBody: {
+  onboardingBodyScroll: {
     flex: 1,
+  },
+  onboardingBody: {
+    flexGrow: 1,
     justifyContent: "center",
     paddingHorizontal: 20,
     paddingBottom: 24,
@@ -7876,8 +7636,13 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   onboardingExample: {
-    gap: 10,
+    gap: 14,
     marginTop: 28,
+  },
+  onboardingCashLabel: {
+    color: "#E2E8F0",
+    fontSize: 16,
+    fontWeight: "700",
   },
   onboardingFooter: {
     alignItems: "center",
@@ -7885,7 +7650,9 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 12,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 20,
   },
   onboardingFooterButton: {
     alignItems: "center",
@@ -8042,14 +7809,6 @@ const styles = StyleSheet.create({
   negative: {
     color: "#FB7185",
   },
-  chartCard: {
-    backgroundColor: "#111827",
-    borderColor: "#273247",
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 14,
-    padding: 16,
-  },
   sectionHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -8059,53 +7818,6 @@ const styles = StyleSheet.create({
     color: "#5EE9B4",
     fontSize: 12,
     fontWeight: "900",
-  },
-  stockChartWrap: {
-    gap: 10,
-  },
-  stockChartReadout: {
-    alignItems: "flex-start",
-    backgroundColor: "transparent",
-    borderColor: "transparent",
-    borderRadius: 10,
-    borderWidth: 0,
-    paddingVertical: 2,
-  },
-  stockChartDate: {
-    color: "rgba(255, 255, 255, 0.66)",
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  stockChartPrice: {
-    color: "#22C55E",
-    fontSize: 18,
-    fontWeight: "900",
-    marginTop: 4,
-  },
-  stockChartEmpty: {
-    alignItems: "flex-start",
-    justifyContent: "flex-start",
-  },
-  chart: {
-    alignItems: "flex-end",
-    backgroundColor: "rgba(255, 255, 255, 0.025)",
-    borderBottomColor: "transparent",
-    borderBottomWidth: 0,
-    borderTopColor: "transparent",
-    borderTopWidth: 0,
-    borderRadius: 12,
-    flexDirection: "row",
-    gap: 5,
-    height: 232,
-    overflow: "hidden",
-    paddingHorizontal: 12,
-    paddingVertical: 16,
-  },
-  chartBar: {
-    backgroundColor: "#5EE9B4",
-    borderRadius: 999,
-    flex: 1,
-    minHeight: 16,
   },
   twoColumn: {
     flexDirection: "row",

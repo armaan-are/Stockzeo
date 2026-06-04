@@ -84,4 +84,4 @@ After Expo is running and a simulator is booted, capture the native login-screen
 STOCKZEO_IOS_METRO_URL="http://127.0.0.1:8081" npm run smoke:simulator-login
 ```
 
-Use `QA.md` for the simulator/device completion checklist. It covers OAuth callbacks, password recovery, native tab rendering, trade mutations, support browser modal behavior, offline guards, and screenshot evidence.
+Use `QA.md` for the simulator/device completion checklist. It covers OAuth callbacks, password recovery, native tab rendering, trade mutations, support `SFSafariViewController` behavior, offline guards, and screenshot evidence.

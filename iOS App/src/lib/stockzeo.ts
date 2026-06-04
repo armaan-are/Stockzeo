@@ -6,9 +6,9 @@ import type {
   MobileAchievements,
   MobileChallenges,
   MobileDashboard,
+  MobileDashboardPerformance,
   MobileFriends,
   MobileSettings,
-  MobileSupportDocs,
   StockDetail,
   TrendingStock,
   MarketTrendingPayload,
@@ -216,6 +216,13 @@ export async function getMobileDashboard(accessToken: string) {
   return getAuthed<MobileDashboard>("/api/mobile/dashboard", accessToken);
 }
 
+export async function getMobileDashboardPerformance(accessToken: string, range: string) {
+  return getAuthed<MobileDashboardPerformance>(
+    `/api/mobile/dashboard-performance?range=${encodeURIComponent(range)}`,
+    accessToken,
+  );
+}
+
 export async function getMobileAccount(accessToken: string) {
   return getAuthed<MobileAccount>("/api/mobile/account", accessToken);
 }
@@ -234,17 +241,6 @@ export async function getMobileFriends(accessToken: string) {
 
 export async function getMobileAchievements(accessToken: string) {
   return getAuthed<MobileAchievements>("/api/mobile/achievements", accessToken);
-}
-
-export async function getMobileSupportDocs() {
-  const response = await fetch(`${stockzeoApiUrl}/api/mobile/support-docs`);
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data?.error ?? "Unable to load support docs.");
-  }
-
-  return data as MobileSupportDocs;
 }
 
 export async function updateMobileSettings(
@@ -456,7 +452,18 @@ async function getAuthed<T>(path: string, accessToken: string) {
       Authorization: `Bearer ${accessToken}`,
     },
   });
-  const data = await response.json();
+  const responseText = await response.text();
+  let data: { error?: string } & Partial<T> = {};
+
+  try {
+    data = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    throw new Error(
+      response.ok
+        ? "StockZeo returned an invalid response."
+        : `This mobile feature is not available on ${stockzeoApiUrl} yet.`,
+    );
+  }
 
   if (!response.ok) {
     throw new Error(data?.error ?? "Unable to load dashboard.");

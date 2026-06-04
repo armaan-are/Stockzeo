@@ -226,7 +226,6 @@ addCheck(
   ["Onboarding modal", "function OnboardingFlowModal"],
   ["Add cash modal", "function AddCashModal"],
   ["Cash-out modal", "function CashOutModal"],
-  ["Support browser modal", "function SupportBrowserModal"],
   ["Native stock chart", "function StockPriceChart"],
   ["Dashboard utility rail", "function DashboardUtilityRail"],
 ].forEach(([label, signature]) => {
@@ -284,7 +283,7 @@ addCheck(
   ["QA checklist covers challenges tab", "Challenges tab"],
   ["QA checklist covers account tab", "Account tab"],
   ["QA checklist covers settings tab", "Settings tab"],
-  ["QA checklist covers support browser modal", "support browser modal"],
+  ["QA checklist covers support Safari view", "SFSafariViewController"],
   ["QA checklist covers offline guards", "offline guards"],
   ["QA checklist covers screenshot evidence", "Attach screenshots"],
 ].forEach(([label, signature]) => {
@@ -328,7 +327,6 @@ addCheck(
   ["Friends payload helper", "getMobileFriends"],
   ["Achievements payload helper", "getMobileAchievements"],
   ["Settings mutation helper", "updateMobileSettings"],
-  ["Support docs helper", "getMobileSupportDocs"],
   ["Market trade helper", "executeTrade"],
   ["Deposit cash helper", "depositCash"],
   ["Password recovery helper", "completePasswordRecoveryFromUrl"],
@@ -339,8 +337,7 @@ addCheck(
 });
 
 [
-  ["Support docs open through browser modal", "setSelectedSupportDoc(doc)"],
-  ["Support modal opens browser helper", "openExternalUrl(`${stockzeoApiUrl}${doc.path}`)"],
+  ["Settings support opens website support page", 'openExternalUrl(`${stockzeoApiUrl}/support`)'],
   ["Market news opens externally", "openExternalUrl(item.url)"],
   ["OAuth uses browser helper", "openAuthUrl(url, redirectUrl)"],
   ["Browser helper falls back to Linking", "await Linking.openURL(url)"],

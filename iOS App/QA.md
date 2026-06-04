@@ -66,7 +66,7 @@ npm --prefix "iOS App" run smoke:simulator-login
 - Join, challenge trade, and leave work for a QA challenge where that is safe to do.
 - Account tab loads overview, performance chart, detailed holdings, cash-out, transaction history, notes, friends, and achievements.
 - Settings tab loads profile, account activity, email/password actions, campus verification, product tour, delete account modal, and support docs.
-- Support docs open the native support browser modal first, then open the selected doc in the browser helper.
+- Support opens `https://www.stockzeo.com/support` directly in `SFSafariViewController`, without a custom support popup.
 
 ## Guardrails
 
@@ -77,6 +77,6 @@ npm --prefix "iOS App" run smoke:simulator-login
 
 ## Completion Evidence
 
-- Attach screenshots for login, dashboard, trade, stock detail/order ticket, challenges, account, settings, support browser modal, and password recovery.
+- Attach screenshots for login, dashboard, trade, stock detail/order ticket, challenges, account, settings, support `SFSafariViewController`, and password recovery.
 - Save command output for `npm run verify:ios-parity` and `npm --prefix "iOS App" run smoke:auth`.
 - Record any intentional skipped checks with the reason and follow-up owner.

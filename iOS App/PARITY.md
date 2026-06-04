@@ -17,7 +17,7 @@ This file tracks the native iOS app against the StockZeo web experience. The goa
 | Friends | Native friend search, requests, accepted friends, remove, activity, all-rows modals | `src/App.tsx` `FriendsFeaturePanel` |
 | Achievements | Native badge list with web-compatible icon normalization | `src/App.tsx` `AchievementsFeaturePanel`, `achievementIconPath` |
 | Settings | Native profile, email, password, reset, campus, product tour, delete account, account/activity side panels | `src/App.tsx` `SettingsScreen` |
-| Support docs | Native settings list opens support docs through a support browser modal backed by a lazy browser helper with Linking fallback | `src/App.tsx` `SettingsScreen`, `SupportBrowserModal`, `openExternalUrl`, `app/api/mobile/support-docs/route.ts` |
+| Support docs | Native settings opens the website `/support` page directly in `SFSafariViewController`, with a Linking fallback | `src/App.tsx` `SettingsScreen`, `openExternalUrl` |
 | Native assets | StockZeo app icon, launch artwork, sidebar/action/challenge/onboarding pixel art are bundled with the Expo app | `assets/`, `app.json`, `src/App.tsx` `localPixelAssets` |
 | Native-only guardrails | Offline blocks for auth, trading, cash-out, add cash, challenges, friends, settings, onboarding, delete account | `src/App.tsx` `isOnline` flow |
 
@@ -48,7 +48,7 @@ npm run verify:parity
 ```
 
 That script runs a native parity audit, typecheck, Expo doctor, and an iOS export to `/tmp/stockzeo-ios-export`.
-The parity audit checks that the app keeps core screens native, does not depend on WebView, keeps mobile admin out of the iOS surface, exposes the expected native tabs/screens, wires the mobile API helpers, bundles the native app artwork/pixel icons, preserves browser pop-ups or Linking fallback for support docs, OAuth, and market news, and keeps the password recovery callback plus set-new-password flow native.
+The parity audit checks that the app keeps core screens native, does not depend on WebView, keeps mobile admin out of the iOS surface, exposes the expected native tabs/screens, wires the mobile API helpers, bundles the native app artwork/pixel icons, opens support in `SFSafariViewController`, preserves browser handling for OAuth and market news, and keeps the password recovery callback plus set-new-password flow native.
 
 For authenticated runtime API parity, start the web app or point at a deployed API, then run this from the repo root:
 
@@ -67,7 +67,7 @@ STOCKZEO_IOS_METRO_URL="http://127.0.0.1:8081" \
 npm --prefix "iOS App" run smoke:simulator-login
 ```
 
-Before marking the iOS port complete, run the simulator/device checklist in `QA.md`. It covers the remaining runtime-only evidence: OAuth callbacks, password recovery, tab rendering, trade mutations, support browser modal behavior, offline guards, and screenshot capture.
+Before marking the iOS port complete, run the simulator/device checklist in `QA.md`. It covers the remaining runtime-only evidence: OAuth callbacks, password recovery, tab rendering, trade mutations, support `SFSafariViewController` behavior, offline guards, and screenshot capture.
 
 For root Next/mobile API changes only, run from the repo root:
 
@@ -80,5 +80,5 @@ npm run build
 - Runtime QA with a real logged-in user and Supabase data is still required before marking the full port complete. The opt-in `npm --prefix "iOS App" run smoke:auth` command covers authenticated mobile API payloads when QA credentials are provided, `npm --prefix "iOS App" run smoke:simulator-login` captures login-screen simulator evidence when Expo is running, and `QA.md` defines the simulator/device evidence still needed.
 - Simulator smoke QA on the installed development client now reaches the native StockZeo login screen. The app previously crashed on optional native modules before rendering; `src/App.tsx` now loads `expo-web-browser`, `expo-system-ui`, and NetInfo lazily with safe fallbacks, avoids static `expo-symbols` usage, and `src/lib/stockzeo.ts` lazily loads AsyncStorage with an in-memory fallback for older dev clients.
 - OAuth and password recovery require matching Supabase redirect URL configuration for `stockzeo://auth/callback` and `stockzeo://auth/callback?flow=password-recovery`.
-- Browser pop-ups intentionally remain for public docs, news, and OAuth auth sessions. Core app surfaces should not use WebView. The browser module is loaded lazily with a `Linking.openURL` fallback so older dev clients can still boot the native app.
+- `SFSafariViewController` intentionally handles public docs, while browser sessions handle news and OAuth. Core app surfaces should not use WebView. The browser module is loaded lazily with a `Linking.openURL` fallback so older dev clients can still boot the native app.
 - The root Next build may warn about the existing deprecated `middleware` file convention; that warning is outside the iOS parity surface unless deployment work scopes it in.

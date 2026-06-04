@@ -101,6 +101,13 @@ export type MobileDashboard = {
   }>;
 };
 
+export type MobileDashboardPerformance = {
+  points: Array<{
+    timestamp: number;
+    total_value: number;
+  }>;
+};
+
 export type MobileAccount = {
   account: MobileDashboard["account"];
   friendships: Array<{
@@ -364,21 +371,5 @@ export type MobileAchievements = {
   earned: Array<{
     achieved_at: string | null;
     achievement_id: number | null;
-  }>;
-};
-
-export type MobileSupportDocs = {
-  groups: Array<{
-    items: Array<{
-      description: string;
-      path: string;
-      title: string;
-    }>;
-    label: string;
-  }>;
-  topLevel?: Array<{
-    description: string;
-    path: string;
-    title: string;
   }>;
 };
