@@ -1,3 +1,5 @@
+import { createServiceClient } from "@/lib/supabase/service";
+
 type RateLimitBucket = {
   count: number;
   resetAt: number;
@@ -9,7 +11,14 @@ type RateLimitOptions = {
   windowMs: number;
 };
 
+type RateLimitResult = {
+  limited: boolean;
+  remaining: number;
+  resetAt: number;
+};
+
 const buckets = new Map<string, RateLimitBucket>();
+let serviceRateLimitsAvailable: boolean | undefined;
 
 function getRequestIp(request: Request) {
   return (
@@ -23,13 +32,14 @@ export function getRateLimitKey(request: Request, scope: string, userId?: string
   return `${scope}:${userId || getRequestIp(request)}`;
 }
 
-export function checkRateLimit({ key, limit, windowMs }: RateLimitOptions) {
+function checkInMemoryRateLimit({ key, limit, windowMs }: RateLimitOptions): RateLimitResult {
   const now = Date.now();
   const bucket = buckets.get(key);
 
   if (!bucket || bucket.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + windowMs });
-    return { limited: false, remaining: Math.max(0, limit - 1), resetAt: now + windowMs };
+    const resetAt = now + windowMs;
+    buckets.set(key, { count: 1, resetAt });
+    return { limited: false, remaining: Math.max(0, limit - 1), resetAt };
   }
 
   if (bucket.count >= limit) {
@@ -45,8 +55,69 @@ export function checkRateLimit({ key, limit, windowMs }: RateLimitOptions) {
   };
 }
 
-export function assertRateLimit(options: RateLimitOptions) {
-  const result = checkRateLimit(options);
+function tryGetServiceClient() {
+  if (serviceRateLimitsAvailable === false) {
+    return null;
+  }
+
+  try {
+    const client = createServiceClient();
+    serviceRateLimitsAvailable = true;
+    return client;
+  } catch {
+    serviceRateLimitsAvailable = false;
+    return null;
+  }
+}
+
+async function checkDistributedRateLimit(
+  options: RateLimitOptions
+): Promise<RateLimitResult | null> {
+  const service = tryGetServiceClient();
+
+  if (!service) {
+    return null;
+  }
+
+  const { data, error } = await service.rpc("check_api_rate_limit", {
+    p_key: options.key,
+    p_limit: options.limit,
+    p_window_ms: options.windowMs,
+  });
+
+  if (error || !data || typeof data !== "object") {
+    return null;
+  }
+
+  const payload = data as {
+    limited?: boolean;
+    remaining?: number;
+    reset_at?: string;
+  };
+
+  return {
+    limited: Boolean(payload.limited),
+    remaining: Number(payload.remaining ?? 0),
+    resetAt: payload.reset_at
+      ? new Date(payload.reset_at).getTime()
+      : Date.now() + options.windowMs,
+  };
+}
+
+export async function checkRateLimit(
+  options: RateLimitOptions
+): Promise<RateLimitResult> {
+  const distributed = await checkDistributedRateLimit(options);
+
+  if (distributed) {
+    return distributed;
+  }
+
+  return checkInMemoryRateLimit(options);
+}
+
+export async function assertRateLimit(options: RateLimitOptions) {
+  const result = await checkRateLimit(options);
 
   if (result.limited) {
     const retryAfterSeconds = Math.max(
@@ -60,4 +131,3 @@ export function assertRateLimit(options: RateLimitOptions) {
 
   return result;
 }
-

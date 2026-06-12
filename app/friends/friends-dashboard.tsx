@@ -300,8 +300,8 @@ export default function FriendsDashboard({
               recentTrades.map(renderActivity)
             ) : (
               <p className="py-8 text-sm font-semibold text-zinc-500">
-                Friend trades will appear after accepted friends place orders
-                and the friend-trade RLS policy is installed.
+                Friend trades will appear here after your accepted friends
+                place orders.
               </p>
             )}
           </div>

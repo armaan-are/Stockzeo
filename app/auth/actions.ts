@@ -6,6 +6,9 @@ import { createAppUrl, getRequestAppOrigin } from "@/lib/app-url";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { assertRateLimit } from "@/lib/security/rate-limit";
 import { sanitizeReturnPath } from "@/lib/security/request";
+import {
+  DEFAULT_STARTING_CASH,
+} from "@/lib/trading/constants";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -26,7 +29,7 @@ function getAge(formData: FormData) {
 }
 
 async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) {
-  const starterCashBalance = 100000;
+  const starterCashBalance = DEFAULT_STARTING_CASH;
 
   const { data, error } = await supabase
     .from("portfolios")
@@ -38,7 +41,7 @@ async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) 
         daily_change_percent: 0,
         realized_gain_loss: 0,
         starting_balance: starterCashBalance,
-        total_value: starterCashBalance,
+        total_value: 0,
         unrealized_gain_loss: 0,
       },
       {
@@ -54,12 +57,11 @@ async function ensureStarterPortfolio(supabase: SupabaseClient, userId: string) 
     return error;
   }
 
-  const snapshotValue = Number(data?.total_value ?? 0);
   const { error: snapshotError } = await supabase.from("portfolio_history").upsert(
     {
       user_id: userId,
       cash_balance: Number(data?.cash_balance ?? starterCashBalance),
-      total_value: snapshotValue || starterCashBalance,
+      total_value: Number(data?.total_value ?? 0),
       recorded_on: new Date().toISOString().slice(0, 10),
     },
     {
@@ -163,7 +165,7 @@ export async function login(
   }
 
   try {
-    assertRateLimit({
+    await assertRateLimit({
       key: `auth:login:${email.toLowerCase()}`,
       limit: 8,
       windowMs: 60_000,
@@ -222,7 +224,7 @@ export async function signup(
   }
 
   try {
-    assertRateLimit({
+    await assertRateLimit({
       key: `auth:signup:${email.toLowerCase()}`,
       limit: 5,
       windowMs: 60_000,
@@ -283,6 +285,49 @@ export async function signup(
   redirect(next);
 }
 
+export async function requestPasswordReset(
+  _state: AuthActionState,
+  formData: FormData
+): Promise<AuthActionState> {
+  const email = getField(formData, "email");
+
+  if (!email) {
+    return { message: "Enter the email on your account." };
+  }
+
+  try {
+    await assertRateLimit({
+      key: `auth:reset:${email.toLowerCase()}`,
+      limit: 5,
+      windowMs: 60_000,
+    });
+  } catch (error) {
+    return {
+      message:
+        error instanceof Error ? error.message : "Too many reset requests.",
+    };
+  }
+
+  if (!hasSupabaseConfig()) {
+    return { message: "Add your Supabase URL and anon key to .env.local." };
+  }
+
+  const requestHeaders = await headers();
+  const origin = getRequestAppOrigin(requestHeaders);
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: createAppUrl("/auth/callback?next=/reset-password", origin),
+  });
+
+  if (error) {
+    return { message: error.message };
+  }
+
+  return {
+    message: "If an account exists for that email, a reset link is on the way.",
+  };
+}
+
 export async function signInWithProvider(formData: FormData) {
   const provider = getField(formData, "provider");
   const next = sanitizeReturnPath(getField(formData, "next") || null);
@@ -291,7 +336,7 @@ export async function signInWithProvider(formData: FormData) {
     return;
   }
 
-  assertRateLimit({
+  await assertRateLimit({
     key: `auth:oauth:${provider}`,
     limit: 30,
     windowMs: 60_000,

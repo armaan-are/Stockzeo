@@ -1,6 +1,7 @@
 import { awardAchievement } from "@/lib/achievements/engine";
 import { apiOk } from "@/lib/api/responses";
 import { requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { DEFAULT_STARTING_CASH } from "@/lib/trading/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       throw new Error("Unable to determine profile name.");
     }
 
-    const starterCashBalance = 100000;
+    const starterCashBalance = DEFAULT_STARTING_CASH;
     const { error: profileError } = await supabase.from("users").upsert(
       {
         auth_user_id: user.id,
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
           daily_change_percent: 0,
           realized_gain_loss: 0,
           starting_balance: starterCashBalance,
-          total_value: starterCashBalance,
+          total_value: 0,
           unrealized_gain_loss: 0,
           user_id: user.id,
         },
@@ -100,7 +101,7 @@ export async function POST(request: Request) {
       {
         cash_balance: Number(portfolio?.cash_balance ?? starterCashBalance),
         recorded_on: new Date().toISOString().slice(0, 10),
-        total_value: Number(portfolio?.total_value ?? starterCashBalance),
+        total_value: Number(portfolio?.total_value ?? 0),
         user_id: user.id,
       },
       { onConflict: "user_id,recorded_on" },

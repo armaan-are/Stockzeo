@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    guardMutation(request, { limit: 20, scope: "admin-campus", windowMs: 60_000 });
+    await guardMutation(request, { limit: 20, scope: "admin-campus", windowMs: 60_000 });
     const auth = await requireSupabaseUser(request);
     if (auth.response || !auth.user) return auth.response;
     await requireAdmin(auth.supabase, auth.user);

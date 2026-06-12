@@ -16,7 +16,7 @@ type OnboardingCompleteBody = {
 
 export async function POST(request: Request) {
   try {
-    guardMutation(request, {
+    await guardMutation(request, {
       limit: 20,
       scope: "onboarding-complete",
       windowMs: 60_000,

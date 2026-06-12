@@ -25,7 +25,7 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    guardMutation(request, {
+    await guardMutation(request, {
       limit: 30,
       scope: "challenge-trade",
       windowMs: 60_000,

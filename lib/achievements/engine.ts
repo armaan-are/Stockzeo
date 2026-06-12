@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_STARTING_CASH } from "@/lib/trading/constants";
 
 export const achievementSeeds = [
   {
@@ -81,7 +82,7 @@ export async function evaluatePortfolioAchievements(
   supabase: SupabaseClient,
   userId: string,
   totalAccountValue: number,
-  startingBalance = 100000
+  startingBalance = DEFAULT_STARTING_CASH
 ) {
   if (totalAccountValue > startingBalance) {
     await awardAchievement(supabase, userId, "above-water");

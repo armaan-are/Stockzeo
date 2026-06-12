@@ -12,7 +12,7 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    guardMutation(request, { limit: 20, scope: "challenge-leave", windowMs: 60_000 });
+    await guardMutation(request, { limit: 20, scope: "challenge-leave", windowMs: 60_000 });
 
     const { slug } = await params;
     const auth = await requireSupabaseUser(request, {

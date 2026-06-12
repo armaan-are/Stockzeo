@@ -1,4 +1,5 @@
-import { apiError, apiOk } from "@/lib/api/responses";
+import { apiOk } from "@/lib/api/responses";
+import { guardPublicRead, routeError } from "@/lib/api/guards";
 import type { CompanyProfile } from "@/lib/market/finnhub";
 import {
   getCandles,
@@ -22,6 +23,12 @@ export async function GET(
   const { symbol } = await context.params;
 
   try {
+    await guardPublicRead(request, {
+      limit: 90,
+      scope: "market-stock-detail",
+      windowMs: 60_000,
+    });
+
     const { searchParams } = new URL(request.url);
     const range = getRange(searchParams);
     const quoteRequest = getStockQuote(symbol);
@@ -65,17 +72,22 @@ export async function GET(
         ? settledCandles.value
         : [];
 
-    return apiOk({
-      candles,
-      news: settledNews.status === "fulfilled" ? settledNews.value : [],
-      profile: settledProfile.status === "fulfilled" ? settledProfile.value : {},
-      quote,
-      warnings,
-    });
+    return apiOk(
+      {
+        candles,
+        news: settledNews.status === "fulfilled" ? settledNews.value : [],
+        profile: settledProfile.status === "fulfilled" ? settledProfile.value : {},
+        quote,
+        warnings,
+      },
+      200,
+      { maxAgeSeconds: 15 }
+    );
   } catch (error) {
-    return apiError(
+    return routeError(
+      error,
       error instanceof Error ? error.message : "Unable to load stock details.",
-      503
+      error instanceof Error && error.name === "RateLimitError" ? 429 : 503
     );
   }
 }

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    guardMutation(request, { limit: 30, scope: "friend-remove", windowMs: 60_000 });
+    await guardMutation(request, { limit: 30, scope: "friend-remove", windowMs: 60_000 });
 
     const body = await readJsonBody<{ friendshipId?: unknown }>(request);
     const friendshipId = Number(body.friendshipId);

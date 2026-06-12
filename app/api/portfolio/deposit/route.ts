@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const acceptsHtml = request.headers.get("accept")?.includes("text/html");
 
   try {
-    guardMutation(request, { limit: 10, scope: "portfolio-deposit", windowMs: 60_000 });
+    await guardMutation(request, { limit: 10, scope: "portfolio-deposit", windowMs: 60_000 });
 
     const amount = getCleanAmount(await getDepositAmount(request));
 

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { MAX_ONBOARDING_STARTING_CASH } from "@/lib/trading/constants";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -10,7 +11,10 @@ export async function markOnboardingCompleted(
   const completedAt = new Date().toISOString();
   const cleanStartingCash =
     typeof startingCash === "number" && Number.isFinite(startingCash)
-      ? Math.min(1000, Math.max(1, Number(startingCash.toFixed(2))))
+      ? Math.min(
+          MAX_ONBOARDING_STARTING_CASH,
+          Math.max(1, Number(startingCash.toFixed(2)))
+        )
       : null;
 
   const { data: profile, error: profileReadError } = await supabase
@@ -29,7 +33,7 @@ export async function markOnboardingCompleted(
       .update({
         cash_balance: cleanStartingCash,
         starting_balance: cleanStartingCash,
-        total_value: cleanStartingCash,
+        total_value: 0,
         updated_at: completedAt,
       })
       .eq("user_id", userId);
@@ -42,7 +46,7 @@ export async function markOnboardingCompleted(
       {
         cash_balance: cleanStartingCash,
         recorded_on: completedAt.slice(0, 10),
-        total_value: cleanStartingCash,
+        total_value: 0,
         user_id: userId,
       },
       {

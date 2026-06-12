@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import logo from "@/images/logo.png";
 import Image from "next/image";
+import { MAX_ONBOARDING_STARTING_CASH } from "@/lib/trading/constants";
 import { useEffect, useState, type ReactNode } from "react";
 
 type OnboardingModalProps = {
@@ -30,10 +31,9 @@ type Step = {
 };
 
 const progressStorageKey = "stockzeo:onboarding-progress";
-const maxStartingCash = 1000;
+const maxStartingCash = MAX_ONBOARDING_STARTING_CASH;
 const defaultStartingCash = maxStartingCash;
-const overLimitCopy =
-  "Start with $1,000 for now. You can add more virtual cash later.";
+const overLimitCopy = `Start with $${MAX_ONBOARDING_STARTING_CASH.toLocaleString("en-US")} for now. You can add more virtual cash later.`;
 
 const steps: Step[] = [
   {

@@ -35,7 +35,7 @@ export async function requireSupabaseUser(request: Request, rate?: RateLimitOpti
   }
 
   if (rate) {
-    assertRateLimit({
+    await assertRateLimit({
       key: getRateLimitKey(request, rate.scope, user.id),
       limit: rate.limit,
       windowMs: rate.windowMs,
@@ -62,20 +62,20 @@ export async function readJsonBody<T>(
   return JSON.parse(text) as T;
 }
 
-export function guardMutation(request: Request, rate: RateLimitOptions) {
+export async function guardMutation(request: Request, rate: RateLimitOptions) {
   if (!getBearerToken(request)) {
     assertSameOrigin(request);
   }
 
-  assertRateLimit({
+  await assertRateLimit({
     key: getRateLimitKey(request, rate.scope),
     limit: rate.limit,
     windowMs: rate.windowMs,
   });
 }
 
-export function guardPublicRead(request: Request, rate: RateLimitOptions) {
-  assertRateLimit({
+export async function guardPublicRead(request: Request, rate: RateLimitOptions) {
+  await assertRateLimit({
     key: getRateLimitKey(request, rate.scope),
     limit: rate.limit,
     windowMs: rate.windowMs,

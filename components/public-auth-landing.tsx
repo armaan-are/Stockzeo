@@ -1,6 +1,11 @@
 "use client";
 
-import { login, signInWithProvider, signup } from "@/app/auth/actions";
+import {
+  login,
+  requestPasswordReset,
+  signInWithProvider,
+  signup,
+} from "@/app/auth/actions";
 import { ContentContainer } from "@/components/content-container";
 import PasswordRequirements from "@/components/password-requirements";
 import PublicCommunityShowcase from "@/components/public-community-showcase";
@@ -95,7 +100,7 @@ export default function PublicAuthLanding({
   surface?: "landing" | "login";
   statusMessage?: string;
 }) {
-  const [mode, setMode] = useState<"login" | "signup">(initialMode);
+  const [mode, setMode] = useState<"login" | "signup" | "forgot">(initialMode);
   const [signupPassword, setSignupPassword] = useState("");
   const [loginState, loginAction, loginPending] = useActionState(
     login,
@@ -105,20 +110,29 @@ export default function PublicAuthLanding({
     signup,
     initialState
   );
+  const [resetState, resetAction, resetPending] = useActionState(
+    requestPasswordReset,
+    initialState
+  );
 
   const isLogin = mode === "login";
-  const isPending = isLogin ? loginPending : signupPending;
+  const isForgot = mode === "forgot";
+  const isPending = isForgot ? resetPending : isLogin ? loginPending : signupPending;
   const isSignupPasswordReady = !getPasswordValidationMessage(signupPassword);
-  const message = authError || (isLogin ? loginState.message : signupState.message);
-  const action = isLogin ? loginAction : signupAction;
+  const message =
+    authError ||
+    (isForgot ? resetState.message : isLogin ? loginState.message : signupState.message);
+  const action = isForgot ? resetAction : isLogin ? loginAction : signupAction;
   const title = useMemo(
     () =>
       authDestination
-        ? `${isLogin ? "Sign in" : "Sign up"} to ${authDestination}.`
-        : isLogin
-          ? "Welcome back."
-          : "Start paper trading.",
-    [authDestination, isLogin]
+        ? `${isLogin ? "Sign in" : isForgot ? "Reset password for" : "Sign up for"} ${authDestination}.`
+        : isForgot
+          ? "Reset your password."
+          : isLogin
+            ? "Welcome back."
+            : "Start paper trading.",
+    [authDestination, isForgot, isLogin]
   );
   const authCard = (
     <aside
@@ -136,49 +150,77 @@ export default function PublicAuthLanding({
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-2 gap-2 rounded-md bg-white/8 p-1">
+      {isForgot ? (
         <button
-          className={cn(
-            "rounded-md px-4 py-3 text-sm font-extrabold transition",
-            isLogin
-              ? "bg-[#ffffff77] text-[#000000]"
-              : "text-white/58 hover:text-white"
-          )}
+          className="mt-6 text-sm font-extrabold text-[#20c997] transition hover:text-[#35d7a8]"
           onClick={() => setMode("login")}
           type="button"
         >
-          Sign in
+          Back to sign in
         </button>
-        <button
-          className={cn(
-            "rounded-md px-4 py-3 text-sm font-extrabold transition",
-            !isLogin
-              ? "bg-[#ffffff77] text-[#000000]"
-              : "text-white/58 hover:text-white"
-          )}
-          onClick={() => setMode("signup")}
-          type="button"
-        >
-          Create account
-        </button>
-      </div>
+      ) : (
+        <>
+          <div className="mt-6 grid grid-cols-2 gap-2 rounded-md bg-white/8 p-1">
+            <button
+              className={cn(
+                "rounded-md px-4 py-3 text-sm font-extrabold transition",
+                isLogin
+                  ? "bg-[#ffffff77] text-[#000000]"
+                  : "text-white/58 hover:text-white"
+              )}
+              onClick={() => setMode("login")}
+              type="button"
+            >
+              Sign in
+            </button>
+            <button
+              className={cn(
+                "rounded-md px-4 py-3 text-sm font-extrabold transition",
+                !isLogin
+                  ? "bg-[#ffffff77] text-[#000000]"
+                  : "text-white/58 hover:text-white"
+              )}
+              onClick={() => setMode("signup")}
+              type="button"
+            >
+              Create account
+            </button>
+          </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <ProviderButton label="Google" nextPath={nextPath} provider="google" />
-        <ProviderButton label="Apple" nextPath={nextPath} provider="apple" />
-      </div>
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <ProviderButton label="Google" nextPath={nextPath} provider="google" />
+            <ProviderButton label="Apple" nextPath={nextPath} provider="apple" />
+          </div>
 
-      <div className="my-5 flex items-center gap-3">
-        <span className="h-px flex-1 bg-white/12" />
-        <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-white/42">
-          or email
-        </span>
-        <span className="h-px flex-1 bg-white/12" />
-      </div>
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-white/12" />
+            <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-white/42">
+              or email
+            </span>
+            <span className="h-px flex-1 bg-white/12" />
+          </div>
+        </>
+      )}
 
       <form action={action} className="space-y-4">
         {nextPath ? <input name="next" type="hidden" value={nextPath} /> : null}
-        {isLogin ? (
+        {isForgot ? (
+          <div>
+            <label className="text-sm font-bold text-white/66" htmlFor="reset-email">
+              Email
+            </label>
+            <input
+              className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
+              id="reset-email"
+              name="email"
+              required
+              type="email"
+            />
+            <p className="mt-3 text-sm font-semibold leading-6 text-white/54">
+              We will email a secure link if an account exists for this address.
+            </p>
+          </div>
+        ) : isLogin ? (
           <>
             <div>
               <label className="text-sm font-bold text-white/66" htmlFor="login-email">
@@ -193,12 +235,21 @@ export default function PublicAuthLanding({
               />
             </div>
             <div>
-              <label
-                className="text-sm font-bold text-white/66"
-                htmlFor="login-password"
-              >
-                Password
-              </label>
+              <div className="flex items-center justify-between gap-3">
+                <label
+                  className="text-sm font-bold text-white/66"
+                  htmlFor="login-password"
+                >
+                  Password
+                </label>
+                <button
+                  className="text-sm font-extrabold text-[#20c997] transition hover:text-[#35d7a8]"
+                  onClick={() => setMode("forgot")}
+                  type="button"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <input
                 className="mt-2 w-full rounded-md border border-white/12 bg-[#111827] px-4 py-3 text-base font-bold text-white outline-none transition focus:border-[#20c997] focus:ring-4 focus:ring-[#20c997]/15"
                 id="login-password"
@@ -283,7 +334,14 @@ export default function PublicAuthLanding({
         )}
 
         {message ? (
-          <p className="rounded-md border border-[#e9c4c1] bg-[#fff2f0] px-4 py-3 text-sm font-bold text-[#9d433d]">
+          <p
+            className={cn(
+              "rounded-md px-4 py-3 text-sm font-bold",
+              isForgot && resetState.message && !authError
+                ? "border border-emerald-300/30 bg-emerald-300/12 text-emerald-100"
+                : "border border-[#e9c4c1] bg-[#fff2f0] text-[#9d433d]"
+            )}
+          >
             {message}
           </p>
         ) : null}
@@ -296,16 +354,22 @@ export default function PublicAuthLanding({
 
         <button
           className="w-full rounded-md bg-[#20c997] px-4 py-3.5 text-base font-extrabold text-[#07130f] transition hover:bg-[#35d7a8] disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={isPending || (!isLogin && !isSignupPasswordReady)}
+          disabled={
+            isPending || (!isLogin && !isForgot && !isSignupPasswordReady)
+          }
           type="submit"
         >
           {isPending
-            ? isLogin
-              ? "Signing in..."
-              : "Creating account..."
-            : isLogin
-              ? "Sign in to StockZeo"
-              : "Create account"}
+            ? isForgot
+              ? "Sending reset link..."
+              : isLogin
+                ? "Signing in..."
+                : "Creating account..."
+            : isForgot
+              ? "Send reset link"
+              : isLogin
+                ? "Sign in to StockZeo"
+                : "Create account"}
         </button>
       </form>
 

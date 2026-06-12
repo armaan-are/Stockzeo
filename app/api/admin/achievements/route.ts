@@ -46,7 +46,7 @@ async function authorize(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    guardMutation(request, { limit: 20, scope: "admin-achievements", windowMs: 60_000 });
+    await guardMutation(request, { limit: 20, scope: "admin-achievements", windowMs: 60_000 });
     const auth = await authorize(request);
 
     if (auth.response || !auth.user) {
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    guardMutation(request, { limit: 20, scope: "admin-achievements", windowMs: 60_000 });
+    await guardMutation(request, { limit: 20, scope: "admin-achievements", windowMs: 60_000 });
     const auth = await authorize(request);
 
     if (auth.response || !auth.user) {
@@ -115,7 +115,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    guardMutation(request, { limit: 20, scope: "admin-achievements", windowMs: 60_000 });
+    await guardMutation(request, { limit: 20, scope: "admin-achievements", windowMs: 60_000 });
     const auth = await authorize(request);
 
     if (auth.response || !auth.user) {
