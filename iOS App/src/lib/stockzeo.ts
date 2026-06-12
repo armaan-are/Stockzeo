@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type Session, type User } from "@supabase/supabase-js";
 import { NativeModules } from "react-native";
 
 import { stockzeoApiUrl, supabaseAnonKey, supabaseUrl } from "../config";
@@ -74,6 +74,32 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 });
 
 export const nativeAuthRedirectUrl = "stockzeo://auth/callback";
+
+export const GUEST_ACCOUNT_REQUIRED_MESSAGE =
+  "Create a free account to use this feature and save your progress.";
+
+export function isAnonymousUser(user: User | null | undefined) {
+  return user?.is_anonymous === true;
+}
+
+export function isAnonymousSession(session: Session | null | undefined) {
+  return isAnonymousUser(session?.user);
+}
+
+export async function signInAnonymously() {
+  const { data, error } = await supabase.auth.signInAnonymously();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!data.session?.access_token) {
+    throw new Error("Guest session could not be created.");
+  }
+
+  await ensureMobileAuthSetup(data.session.access_token);
+  return data.session;
+}
 
 export async function signIn(email: string, password: string) {
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -152,7 +178,29 @@ export async function sendPasswordResetEmail(email: string) {
   return { message: "Password reset email sent." };
 }
 
-export async function startOAuth(provider: "apple" | "google") {
+export async function startOAuth(
+  provider: "apple" | "google",
+  options: { link?: boolean } = {},
+) {
+  if (options.link) {
+    const { data, error } = await supabase.auth.linkIdentity({
+      options: {
+        redirectTo: nativeAuthRedirectUrl,
+        skipBrowserRedirect: true,
+      },
+      provider,
+    });
+
+    if (error || !data.url) {
+      throw new Error(error?.message ?? "Could not link your account.");
+    }
+
+    return {
+      redirectUrl: nativeAuthRedirectUrl,
+      url: data.url,
+    };
+  }
+
   const { data, error } = await supabase.auth.signInWithOAuth({
     options: {
       redirectTo: nativeAuthRedirectUrl,
@@ -171,16 +219,67 @@ export async function startOAuth(provider: "apple" | "google") {
   };
 }
 
-export async function completeOAuthFromUrl(url: string) {
+export async function completeOAuthFromUrl(
+  url: string,
+  profile: { age?: string; firstName?: string; lastName?: string } = {},
+) {
   const data = await exchangeAuthCodeFromUrl(url, "OAuth callback");
 
   if (!data.session?.access_token) {
     throw new Error("OAuth sign in did not return a session.");
   }
 
-  await ensureMobileAuthSetup(data.session.access_token);
+  await ensureMobileAuthSetup(data.session.access_token, profile);
 
   return { message: "Signed in to StockZeo." };
+}
+
+export async function convertGuestWithEmail({
+  age,
+  email,
+  firstName,
+  lastName,
+  password,
+}: {
+  age: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+}) {
+  const { data, error } = await supabase.auth.updateUser({
+    data: {
+      age: Number(age),
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      role: "user",
+    },
+    email: email.trim(),
+    password,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData.session?.access_token;
+
+  if (!accessToken) {
+    throw new Error("Guest account could not be upgraded.");
+  }
+
+  await ensureMobileAuthSetup(accessToken, {
+    age,
+    firstName,
+    lastName,
+  });
+
+  return {
+    message: data.user?.email
+      ? "Account created. Your progress is saved."
+      : "Check your email to confirm your account.",
+  };
 }
 
 export async function completePasswordRecoveryFromUrl(url: string) {

@@ -1,5 +1,10 @@
 import { apiOk } from "@/lib/api/responses";
-import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
+import {
+  guardMutation,
+  readJsonBody,
+  requireRegisteredUser,
+  routeError,
+} from "@/lib/api/guards";
 import { isUuid } from "@/lib/security/request";
 import { revalidatePath } from "next/cache";
 
@@ -17,7 +22,7 @@ export async function POST(request: Request) {
       throw new Error("Choose a trader to add.");
     }
 
-    const auth = await requireSupabaseUser(request, {
+    const auth = await requireRegisteredUser(request, {
       limit: 20,
       scope: "friend-request:user",
       windowMs: 60_000,

@@ -86,6 +86,7 @@ export type MobileDashboard = {
   user: {
     email?: string;
     id: string;
+    isAnonymous?: boolean;
   };
   userAchievements: Array<{
     achieved_at: string | null;
@@ -332,6 +333,7 @@ export type MobileSettings = {
   campusStatus: MobileCampusStatus | null;
   holdingsCount: number;
   identitiesCount: number;
+  isAnonymous?: boolean;
   lastSignInAt: string | null;
   profile: Profile | null;
   tradesCount: number;

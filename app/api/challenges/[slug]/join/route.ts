@@ -1,7 +1,7 @@
 import { apiOk } from "@/lib/api/responses";
 import { awardAchievement } from "@/lib/achievements/engine";
 import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
-import { guardMutation, requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { guardMutation, requireRegisteredUser, routeError } from "@/lib/api/guards";
 import {
   getChallengeBySlug,
   getChallengeSnapshot,
@@ -20,7 +20,7 @@ export async function POST(
     await guardMutation(request, { limit: 20, scope: "challenge-join", windowMs: 60_000 });
 
     const { slug } = await params;
-    const auth = await requireSupabaseUser(request, {
+    const auth = await requireRegisteredUser(request, {
       limit: 20,
       scope: "challenge-join:user",
       windowMs: 60_000,

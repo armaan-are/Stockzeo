@@ -6,7 +6,7 @@ This file tracks the native iOS app against the StockZeo web experience. The goa
 
 | Web surface | Native status | Evidence |
 | --- | --- | --- |
-| Authentication | Native login, signup, reset-link request, recovery-link callback, set-new-password screen, Google OAuth, Apple OAuth | `src/App.tsx` `LoginScreen`, `RecoveredPasswordScreen`, `src/lib/stockzeo.ts` auth helpers, `app.json` `scheme` and `usesAppleSignIn` |
+| Authentication | Native login, signup, reset-link request, recovery-link callback, set-new-password screen, Google OAuth, Apple OAuth, first-launch onboarding with account-or-skip gate, guest mode via Supabase anonymous auth, save-progress prompts | `src/App.tsx` `LoginScreen`, `MobileFirstLaunchFlow`, `SaveProgressModal`, `RecoveredPasswordScreen`, `src/lib/stockzeo.ts` auth helpers, `src/lib/mobile-launch.ts`, `app.json` `scheme` and `usesAppleSignIn` |
 | Dashboard | Native performance chart, balances, wired quick actions, holdings, trades, utility rail | `src/App.tsx` `DashboardScreen`, `DashboardUtilityRail` |
 | Dashboard market movers | Native `Today movers` rail using the mobile dashboard payload | `app/api/mobile/dashboard/route.ts`, `src/lib/types.ts` `dashboardMovers`, `DashboardUtilityRail` |
 | Trade discovery | Native search, account summary, holdings, recent trades, trending, movers, spotlight, sector rails, news | `src/App.tsx` `TradeScreen`, `StockRail` |

@@ -1,5 +1,6 @@
 import { apiOk } from "@/lib/api/responses";
 import { readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { GUEST_ACCOUNT_REQUIRED_MESSAGE, isAnonymousUser } from "@/lib/auth/guest";
 import { createAppUrl, getRequestAppOrigin } from "@/lib/app-url";
 import { createCampusVerificationRequest, getCampusStatus } from "@/lib/campus/account";
 import { getPasswordValidationMessage } from "@/lib/security/password";
@@ -64,6 +65,7 @@ export async function GET(request: Request) {
       profile: profileResult.data,
       tradesCount: tradesResult.count ?? 0,
       userEmail: user.email ?? "",
+      isAnonymous: isAnonymousUser(user),
     });
   } catch (error) {
     return routeError(error, "Unable to load mobile settings.", 400);
@@ -129,6 +131,10 @@ export async function POST(request: Request) {
     }
 
     if (action === "email") {
+      if (isAnonymousUser(user)) {
+        throw new Error(GUEST_ACCOUNT_REQUIRED_MESSAGE);
+      }
+
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -148,6 +154,10 @@ export async function POST(request: Request) {
     }
 
     if (action === "password") {
+      if (isAnonymousUser(user)) {
+        throw new Error(GUEST_ACCOUNT_REQUIRED_MESSAGE);
+      }
+
       const password = typeof body.password === "string" ? body.password : "";
       const confirmPassword =
         typeof body.confirmPassword === "string" ? body.confirmPassword : "";
@@ -167,6 +177,10 @@ export async function POST(request: Request) {
     }
 
     if (action === "reset-password") {
+      if (isAnonymousUser(user)) {
+        throw new Error(GUEST_ACCOUNT_REQUIRED_MESSAGE);
+      }
+
       if (!user.email) {
         throw new Error("No email is attached to this account.");
       }
@@ -184,6 +198,10 @@ export async function POST(request: Request) {
     }
 
     if (action === "campus") {
+      if (isAnonymousUser(user)) {
+        throw new Error(GUEST_ACCOUNT_REQUIRED_MESSAGE);
+      }
+
       const campusEmail =
         typeof body.campusEmail === "string" ? body.campusEmail.trim().toLowerCase() : "";
       const apiKey = process.env.RESEND_API_KEY;

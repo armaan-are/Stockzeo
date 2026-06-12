@@ -66,6 +66,12 @@ npm start
 - Reuse the same Supabase Auth user and mobile API contracts as the web app.
 - Trading must remain unavailable while offline until a native offline policy exists.
 
+## Guest mode
+
+First launch shows the mobile onboarding tour, then a final account-or-skip step. Skipping creates a Supabase anonymous session with a real server-side portfolio. Guests can paper trade immediately and are prompted to create an account to save progress. Friends and challenges require a registered account.
+
+Before shipping guest mode in production, enable Supabase Auth anonymous sign-ins and add the mobile redirect URLs documented in `docs/mvp-deployment-checklist.md`.
+
 ## Authenticated Smoke QA
 
 Use this opt-in check after the web app is running locally or a deployed API URL is available:

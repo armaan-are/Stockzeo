@@ -1,5 +1,5 @@
 import { apiError, apiOk } from "@/lib/api/responses";
-import { requireSupabaseUser } from "@/lib/api/guards";
+import { requireRegisteredUser } from "@/lib/api/guards";
 import { sanitizeSearchTerm } from "@/lib/security/request";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
       return apiOk({ results: [] });
     }
 
-    const auth = await requireSupabaseUser(request, {
+    const auth = await requireRegisteredUser(request, {
       limit: 40,
       scope: "friend-search:user",
       windowMs: 60_000,

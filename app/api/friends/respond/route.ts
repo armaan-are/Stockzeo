@@ -1,5 +1,10 @@
 import { apiOk } from "@/lib/api/responses";
-import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
+import {
+  guardMutation,
+  readJsonBody,
+  requireRegisteredUser,
+  routeError,
+} from "@/lib/api/guards";
 import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +24,7 @@ export async function POST(request: Request) {
       throw new Error("Choose a friend request.");
     }
 
-    const auth = await requireSupabaseUser(request, {
+    const auth = await requireRegisteredUser(request, {
       limit: 30,
       scope: "friend-respond:user",
       windowMs: 60_000,

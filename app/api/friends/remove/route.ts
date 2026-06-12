@@ -1,5 +1,5 @@
 import { apiError, apiOk } from "@/lib/api/responses";
-import { guardMutation, readJsonBody, requireSupabaseUser } from "@/lib/api/guards";
+import { guardMutation, readJsonBody, requireRegisteredUser } from "@/lib/api/guards";
 import { revalidatePath } from "next/cache";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
       throw new Error("Choose a friend to remove.");
     }
 
-    const auth = await requireSupabaseUser(request, {
+    const auth = await requireRegisteredUser(request, {
       limit: 30,
       scope: "friend-remove:user",
       windowMs: 60_000,

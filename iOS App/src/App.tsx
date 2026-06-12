@@ -23,9 +23,19 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { Session } from "@supabase/supabase-js";
 import { stockzeoApiSource, stockzeoApiUrl } from "./config";
 import {
+  clearPendingStartingCash,
+  isMobileLaunchComplete,
+  markGuestTradePromptShown,
+  markMobileLaunchComplete,
+  hasShownGuestTradePrompt,
+  readPendingStartingCash,
+  savePendingStartingCash,
+} from "./lib/mobile-launch";
+import {
   completeOnboarding,
   completeOAuthFromUrl,
   completePasswordRecoveryFromUrl,
+  convertGuestWithEmail,
   ensureMobileAuthSetup,
   executeChallengeTrade,
   depositCash,
@@ -40,6 +50,8 @@ import {
   getMobileSettings,
   getStockDetail,
   getTrendingStocks,
+  GUEST_ACCOUNT_REQUIRED_MESSAGE,
+  isAnonymousSession,
   joinChallenge,
   leaveChallenge,
   removeFriend as removeFriendRequest,
@@ -49,6 +61,7 @@ import {
   sendPasswordResetEmail,
   sendFriendRequest,
   signIn,
+  signInAnonymously,
   signOut,
   signUp,
   startOAuth,
@@ -493,19 +506,34 @@ export default function App() {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [tradeSymbol, setTradeSymbol] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  const [mobileLaunchChecked, setMobileLaunchChecked] = useState(false);
+  const [mobileLaunchComplete, setMobileLaunchComplete] = useState(true);
+  const [saveProgressOpen, setSaveProgressOpen] = useState(false);
+  const [saveProgressReason, setSaveProgressReason] = useState("");
   const handledAuthUrlRef = useRef<string | null>(null);
+  const finalizingLaunchRef = useRef(false);
   const pageTransition = useRef(new Animated.Value(1)).current;
   const shellScrollRef = useRef<ScrollView | null>(null);
   const setupAccessTokenRef = useRef<string | null>(null);
+  const isGuest = isAnonymousSession(session);
+
+  function requestSaveProgress(reason: string) {
+    setSaveProgressReason(reason);
+    setSaveProgressOpen(true);
+  }
 
   useEffect(() => {
     void setNativeBackgroundColor("#0B1426");
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setBooting(false);
-      void SplashScreen.hideAsync();
-    });
+    Promise.all([supabase.auth.getSession(), isMobileLaunchComplete()]).then(
+      ([{ data }, launchComplete]) => {
+        setSession(data.session);
+        setMobileLaunchComplete(launchComplete);
+        setMobileLaunchChecked(true);
+        setBooting(false);
+        void SplashScreen.hideAsync();
+      },
+    );
 
     const {
       data: { subscription },
@@ -515,6 +543,36 @@ export default function App() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!session?.access_token || mobileLaunchComplete || finalizingLaunchRef.current) {
+      return;
+    }
+
+    void (async () => {
+      const startingCash = await readPendingStartingCash();
+      if (!startingCash) return;
+
+      finalizingLaunchRef.current = true;
+      try {
+        if (setupAccessTokenRef.current !== session.access_token) {
+          await ensureMobileAuthSetup(session.access_token);
+          setupAccessTokenRef.current = session.access_token;
+        }
+        await completeOnboarding(session.access_token, startingCash);
+        await markMobileLaunchComplete();
+        await clearPendingStartingCash();
+        setMobileLaunchComplete(true);
+        await loadDashboard(session);
+      } catch (error) {
+        setAuthErrorNotice(
+          error instanceof Error ? error.message : "Unable to finish mobile setup.",
+        );
+      } finally {
+        finalizingLaunchRef.current = false;
+      }
+    })();
+  }, [mobileLaunchComplete, session?.access_token]);
 
   useEffect(() => {
     pageTransition.setValue(0);
@@ -657,7 +715,7 @@ export default function App() {
     setActiveTab("account");
   };
 
-  if (booting) {
+  if (booting || !mobileLaunchChecked) {
     return (
       <AppFrame>
         <View style={styles.centerScreen}>
@@ -687,6 +745,17 @@ export default function App() {
     );
   }
 
+  if (!session && !mobileLaunchComplete) {
+    return (
+      <AppFrame>
+        <MobileFirstLaunchFlow
+          isOnline={isOnline}
+          onComplete={() => setMobileLaunchComplete(true)}
+        />
+      </AppFrame>
+    );
+  }
+
   if (!session) {
     return (
       <AppFrame>
@@ -694,6 +763,25 @@ export default function App() {
           errorNotice={authErrorNotice}
           isOnline={isOnline}
           notice={authStatusNotice}
+          onExploreWithoutAccount={async () => {
+            if (!isOnline) {
+              setAuthErrorNotice("Authentication is unavailable while offline.");
+              return;
+            }
+
+            try {
+              const guestSession = await signInAnonymously();
+              await completeOnboarding(guestSession.access_token);
+              if (!(await isMobileLaunchComplete())) {
+                await markMobileLaunchComplete();
+              }
+              setAuthErrorNotice("");
+            } catch (error) {
+              setAuthErrorNotice(
+                error instanceof Error ? error.message : "Unable to start guest mode.",
+              );
+            }
+          }}
         />
       </AppFrame>
     );
@@ -701,6 +789,17 @@ export default function App() {
 
   return (
     <AppFrame>
+      <SaveProgressModal
+        isGuest={isGuest}
+        isOnline={isOnline}
+        isOpen={saveProgressOpen}
+        onClose={() => setSaveProgressOpen(false)}
+        onComplete={() => {
+          setSaveProgressOpen(false);
+          void loadDashboard();
+        }}
+        reason={saveProgressReason}
+      />
       <View style={styles.nativeShell}>
         <ScrollView
           ref={shellScrollRef}
@@ -715,6 +814,9 @@ export default function App() {
           }
           showsVerticalScrollIndicator={false}
         >
+          {isGuest ? (
+            <GuestProgressBanner onPress={() => requestSaveProgress("Save your portfolio and trades.")} />
+          ) : null}
           <Animated.View
             style={{
               opacity: pageTransition,
@@ -732,8 +834,9 @@ export default function App() {
               <DashboardScreen
                 accessToken={session.access_token}
                 dashboard={dashboard}
-                email={session.user.email ?? "Trader"}
+                email={session.user.email ?? "Guest trader"}
                 error={dashboardError}
+                isGuest={isGuest}
                 isOnline={isOnline}
                 onAccountChange={() => void loadDashboard()}
                 onChartScrubActiveChange={setIsChartScrubbing}
@@ -748,21 +851,33 @@ export default function App() {
               <TradeScreen
                 accessToken={session.access_token}
                 challengeTarget={challengeTradeTarget}
+                isGuest={isGuest}
                 onClearChallenge={() => setChallengeTradeTarget(null)}
                 dashboard={dashboard}
                 initialSymbol={tradeSymbol}
                 isOnline={isOnline}
+                onGuestTradeComplete={() => {
+                  void (async () => {
+                    if (!(await hasShownGuestTradePrompt())) {
+                      await markGuestTradePromptShown();
+                      requestSaveProgress("Nice trade. Create a free account to keep your progress.");
+                    }
+                  })();
+                }}
                 onInitialSymbolHandled={() => setTradeSymbol(null)}
                 onAccountChange={() => void loadDashboard()}
                 onChartScrubActiveChange={setIsChartScrubbing}
+                onRequestSaveProgress={requestSaveProgress}
               />
             ) : null}
             {activeTab === "challenges" ? (
               <ChallengesScreen
                 accessToken={session.access_token}
                 initialSlug={challengeSlug}
+                isGuest={isGuest}
                 isOnline={isOnline}
                 onInitialSlugHandled={() => setChallengeSlug(null)}
+                onRequestSaveProgress={requestSaveProgress}
                 onTradeChallenge={(snapshot, symbol) => {
                   setChallengeTradeTarget(snapshot);
                   setTradeSymbol(symbol?.trim().toUpperCase() || null);
@@ -774,6 +889,7 @@ export default function App() {
             {activeTab === "account" ? (
               <AccountScreen
                 accessToken={session.access_token}
+                isGuest={isGuest}
                 isOnline={isOnline}
                 onChartScrubActiveChange={setIsChartScrubbing}
                 onHistoryLayout={(y) => {
@@ -787,6 +903,7 @@ export default function App() {
                   });
                 }}
                 onOpenTrade={openTrade}
+                onRequestSaveProgress={requestSaveProgress}
                 refreshNonce={refreshNonce}
               />
             ) : null}
@@ -794,7 +911,9 @@ export default function App() {
               <SettingsScreen
                 accessToken={session.access_token}
                 email={session.user.email ?? ""}
+                isGuest={isGuest}
                 isOnline={isOnline}
+                onRequestSaveProgress={requestSaveProgress}
               />
             ) : null}
           </Animated.View>
@@ -837,10 +956,12 @@ function LoginScreen({
   errorNotice = "",
   isOnline,
   notice = "",
+  onExploreWithoutAccount,
 }: {
   errorNotice?: string;
   isOnline: boolean;
   notice?: string;
+  onExploreWithoutAccount?: () => void | Promise<void>;
 }) {
   const [mode, setMode] = useState<"login" | "reset" | "signup">("login");
   const [email, setEmail] = useState("");
@@ -993,9 +1114,9 @@ function LoginScreen({
           Sign in to your StockZeo account and continue from the same portfolio,
           trades, and challenges.
         </Text>
-        <Text style={styles.apiEndpointText}>
-          Data endpoint: {stockzeoApiUrl}
-        </Text>
+        {__DEV__ ? (
+          <Text style={styles.apiEndpointText}>Data endpoint: {stockzeoApiUrl}</Text>
+        ) : null}
       </View>
 
       <View style={styles.loginCard}>
@@ -1194,6 +1315,16 @@ function LoginScreen({
           </Text>
         </Pressable>
 
+        {onExploreWithoutAccount && mode !== "reset" ? (
+          <Pressable
+            disabled={submitting || !isOnline}
+            onPress={() => void onExploreWithoutAccount()}
+            style={[styles.secondaryButton, !isOnline ? styles.disabled : null]}
+          >
+            <Text style={styles.secondaryButtonText}>Explore without an account</Text>
+          </Pressable>
+        ) : null}
+
         <View style={styles.authLegalRow}>
           <Text style={styles.authLegalText}>By continuing, you agree to the </Text>
           <Pressable onPress={() => openWebsitePath("/support/trust/terms-of-use")}>
@@ -1365,6 +1496,7 @@ function DashboardScreen({
   dashboard,
   email,
   error,
+  isGuest = false,
   isOnline,
   onAccountChange,
   onChartScrubActiveChange,
@@ -1376,6 +1508,7 @@ function DashboardScreen({
   dashboard: MobileDashboard | null;
   email: string;
   error: string;
+  isGuest?: boolean;
   isOnline: boolean;
   onAccountChange: () => void;
   onChartScrubActiveChange: (active: boolean) => void;
@@ -1425,7 +1558,8 @@ function DashboardScreen({
     : holdings.length
       ? []
       : fallbackPerformancePoints;
-  const showOnboarding = dashboard?.profile?.has_completed_onboarding === false;
+  const showOnboarding =
+    !isGuest && dashboard?.profile?.has_completed_onboarding === false;
   useEffect(() => {
     if (showOnboarding) {
       setIsOnboardingOpen(true);
@@ -1749,21 +1883,27 @@ function TradeScreen({
   challengeTarget,
   dashboard,
   initialSymbol,
+  isGuest = false,
   isOnline,
   onClearChallenge,
+  onGuestTradeComplete,
   onInitialSymbolHandled,
   onAccountChange,
   onChartScrubActiveChange,
+  onRequestSaveProgress,
 }: {
   accessToken: string;
   challengeTarget: ChallengeSnapshot | null;
   dashboard: MobileDashboard | null;
   initialSymbol: string | null;
+  isGuest?: boolean;
   isOnline: boolean;
   onClearChallenge: () => void;
+  onGuestTradeComplete?: () => void;
   onInitialSymbolHandled: () => void;
   onAccountChange: () => void;
   onChartScrubActiveChange: (active: boolean) => void;
+  onRequestSaveProgress?: (reason: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MarketSearchResult[]>([]);
@@ -1858,6 +1998,11 @@ function TradeScreen({
       return;
     }
 
+    if (isGuest && challengeTarget?.challenge?.slug) {
+      onRequestSaveProgress?.(GUEST_ACCOUNT_REQUIRED_MESSAGE);
+      return;
+    }
+
     setBusy(true);
     setMessage("");
 
@@ -1888,6 +2033,9 @@ function TradeScreen({
         }.`,
       );
       onAccountChange();
+      if (isGuest && !challengeTarget?.challenge?.slug) {
+        onGuestTradeComplete?.();
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Trade failed.");
     } finally {
@@ -2451,15 +2599,19 @@ function StockRail({
 function ChallengesScreen({
   accessToken,
   initialSlug,
+  isGuest = false,
   isOnline,
   onInitialSlugHandled,
+  onRequestSaveProgress,
   onTradeChallenge,
   refreshNonce,
 }: {
   accessToken: string;
   initialSlug: string | null;
+  isGuest?: boolean;
   isOnline: boolean;
   onInitialSlugHandled: () => void;
+  onRequestSaveProgress?: (reason: string) => void;
   onTradeChallenge: (snapshot: ChallengeSnapshot, symbol?: string) => void;
   refreshNonce: number;
 }) {
@@ -2539,6 +2691,11 @@ function ChallengesScreen({
   async function joinSelected() {
     const slug = selected?.challenge?.slug;
     if (!slug) return;
+
+    if (isGuest) {
+      onRequestSaveProgress?.(GUEST_ACCOUNT_REQUIRED_MESSAGE);
+      return;
+    }
 
     if (!isOnline) {
       setMessage("Challenge actions are unavailable while offline.");
@@ -2722,6 +2879,19 @@ function ChallengesScreen({
           Compete in timed contests with separate bankrolls, leaderboards, and
           challenge-only trade logs.
         </Text>
+        {isGuest ? (
+          <View style={styles.guestInlineNotice}>
+            <Text style={styles.guestInlineNoticeText}>
+              Create a free account to join challenges and save your progress.
+            </Text>
+            <Pressable
+              onPress={() => onRequestSaveProgress?.(GUEST_ACCOUNT_REQUIRED_MESSAGE)}
+              style={styles.guestInlineNoticeButton}
+            >
+              <Text style={styles.guestInlineNoticeButtonText}>Create account</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <View style={styles.challengeQuickActions}>
           <Pressable
             onPress={() => setChallengeSubpage("friends")}
@@ -3371,17 +3541,21 @@ const challengeRules = [
 
 function AccountScreen({
   accessToken,
+  isGuest = false,
   isOnline,
   onChartScrubActiveChange,
   onHistoryLayout,
   onOpenTrade,
+  onRequestSaveProgress,
   refreshNonce,
 }: {
   accessToken: string;
+  isGuest?: boolean;
   isOnline: boolean;
   onChartScrubActiveChange: (active: boolean) => void;
   onHistoryLayout: (y: number) => void;
   onOpenTrade: (symbol: string) => void;
+  onRequestSaveProgress?: (reason: string) => void;
   refreshNonce: number;
 }) {
   const [accountPayload, setAccountPayload] = useState<MobileAccount | null>(null);
@@ -3690,8 +3864,10 @@ function AccountScreen({
 
       <FriendsFeaturePanel
         accessToken={accessToken}
+        isGuest={isGuest}
         isOnline={isOnline}
         onOpenTrade={onOpenTrade}
+        onRequestSaveProgress={onRequestSaveProgress}
       />
 
       <AchievementsFeaturePanel accessToken={accessToken} />
@@ -3712,12 +3888,16 @@ function AccountScreen({
 
 function FriendsFeaturePanel({
   accessToken,
+  isGuest = false,
   isOnline,
   onOpenTrade,
+  onRequestSaveProgress,
 }: {
   accessToken: string;
+  isGuest?: boolean;
   isOnline: boolean;
   onOpenTrade: (symbol: string) => void;
+  onRequestSaveProgress?: (reason: string) => void;
 }) {
   const [payload, setPayload] = useState<MobileFriends | null>(null);
   const [query, setQuery] = useState("");
@@ -3807,6 +3987,23 @@ function FriendsFeaturePanel({
   const friendTrades = (payload?.trades ?? []).filter((trade) =>
     trade.user_id ? activeFriendIds.has(trade.user_id) : false,
   );
+
+  if (isGuest) {
+    return (
+      <View style={styles.webSection}>
+        <Text style={styles.webTitle}>Friends</Text>
+        <Text style={styles.cardCopy}>
+          Create a free account to add friends, send requests, and compare progress.
+        </Text>
+        <Pressable
+          onPress={() => onRequestSaveProgress?.(GUEST_ACCOUNT_REQUIRED_MESSAGE)}
+          style={styles.primaryButton}
+        >
+          <Text style={styles.primaryButtonText}>Create account</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.webSection}>
@@ -4199,11 +4396,15 @@ function formatShortDate(value?: string | null) {
 function SettingsScreen({
   accessToken,
   email,
+  isGuest = false,
   isOnline,
+  onRequestSaveProgress,
 }: {
   accessToken: string;
   email: string;
+  isGuest?: boolean;
   isOnline: boolean;
+  onRequestSaveProgress?: (reason: string) => void;
 }) {
   const [settings, setSettings] = useState<MobileSettings | null>(null);
   const [settingsMessage, setSettingsMessage] = useState("");
@@ -4274,12 +4475,26 @@ function SettingsScreen({
     <View style={styles.stack}>
       <View style={styles.webSection}>
         <Text style={styles.tradePageTitle}>Settings</Text>
-        <Text style={styles.cardCopy}>{email}</Text>
+        <Text style={styles.cardCopy}>{isGuest ? "Guest mode" : email}</Text>
         {!isOnline ? (
           <Text style={styles.messageText}>Settings actions are unavailable while offline.</Text>
         ) : null}
+        {isGuest ? (
+          <View style={styles.guestSettingsCard}>
+            <Text style={styles.guestSettingsTitle}>Save your progress</Text>
+            <Text style={styles.cardCopy}>
+              Create a free account to keep your portfolio, trades, and achievements across devices.
+            </Text>
+            <Pressable
+              onPress={() => onRequestSaveProgress?.("Create a free account to save your progress.")}
+              style={styles.primaryButton}
+            >
+              <Text style={styles.primaryButtonText}>Create account</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <Pressable onPress={() => void signOut()} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Logout</Text>
+          <Text style={styles.secondaryButtonText}>{isGuest ? "Leave guest mode" : "Logout"}</Text>
         </Pressable>
       </View>
 
@@ -4313,6 +4528,8 @@ function SettingsScreen({
         </View>
       </PlainSection>
 
+      {!isGuest ? (
+      <>
       <View style={styles.webSection}>
         <View style={styles.settingsSectionHeader}>
           <Text style={styles.webTitle}>Personal details</Text>
@@ -4543,35 +4760,6 @@ function SettingsScreen({
         </Pressable>
       </View>
 
-      <View style={styles.webSection}>
-        <View style={styles.settingsSectionHeader}>
-          <View style={styles.rowMain}>
-            <Text style={styles.webTitle}>Product tour</Text>
-            <Text style={styles.cardCopy}>
-              Relaunch the StockZeo walkthrough whenever you want a quick refresher.
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => setIsOnboardingOpen(true)}
-            style={styles.settingsActionButton}
-          >
-            <Text style={styles.settingsActionText}>Open onboarding</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      <OnboardingFlowModal
-        accessToken={accessToken}
-        canSkip
-        initialOpen={isOnboardingOpen}
-        isOnline={isOnline}
-        onClose={() => setIsOnboardingOpen(false)}
-        onComplete={() => {
-          setSettingsMessage("Welcome tour completed.");
-          void getMobileSettings(accessToken).then(setSettings).catch(() => undefined);
-        }}
-      />
-
       <View style={styles.settingsDangerSection}>
         <View style={styles.settingsSectionHeader}>
           <View style={styles.rowMain}>
@@ -4605,6 +4793,37 @@ function SettingsScreen({
             confirmation: deleteConfirmation,
           })
         }
+      />
+      </>
+      ) : null}
+
+      <View style={styles.webSection}>
+        <View style={styles.settingsSectionHeader}>
+          <View style={styles.rowMain}>
+            <Text style={styles.webTitle}>Product tour</Text>
+            <Text style={styles.cardCopy}>
+              Relaunch the StockZeo walkthrough whenever you want a quick refresher.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => setIsOnboardingOpen(true)}
+            style={styles.settingsActionButton}
+          >
+            <Text style={styles.settingsActionText}>Open onboarding</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <OnboardingFlowModal
+        accessToken={accessToken}
+        canSkip
+        initialOpen={isOnboardingOpen}
+        isOnline={isOnline}
+        onClose={() => setIsOnboardingOpen(false)}
+        onComplete={() => {
+          setSettingsMessage("Welcome tour completed.");
+          void getMobileSettings(accessToken).then(setSettings).catch(() => undefined);
+        }}
       />
 
       <PlainSection title="Support" meta="Stockzeo.com">
@@ -5587,6 +5806,568 @@ function CashOutModal({
           {message ? <Text style={styles.modalMessage}>{message}</Text> : null}
         </Pressable>
       </Pressable>
+    </Modal>
+  );
+}
+
+function GuestProgressBanner({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.guestBanner}>
+      <View style={styles.guestBannerCopy}>
+        <Text style={styles.guestBannerTitle}>Guest mode</Text>
+        <Text style={styles.guestBannerText}>Create a free account to save your progress.</Text>
+      </View>
+      <Text style={styles.guestBannerAction}>Save</Text>
+    </Pressable>
+  );
+}
+
+function SaveProgressModal({
+  isGuest,
+  isOnline,
+  isOpen,
+  onClose,
+  onComplete,
+  reason,
+}: {
+  isGuest: boolean;
+  isOnline: boolean;
+  isOpen: boolean;
+  onClose: () => void;
+  onComplete: () => void;
+  reason: string;
+}) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [age, setAge] = useState("");
+  const [message, setMessage] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const passwordRequirements = [
+    { label: "At least 10 characters", met: password.length >= 10 },
+    { label: "One uppercase letter", met: /[A-Z]/.test(password) },
+    { label: "One lowercase letter", met: /[a-z]/.test(password) },
+    { label: "One number", met: /[0-9]/.test(password) },
+    { label: "One symbol", met: /[^A-Za-z0-9]/.test(password) },
+  ];
+  const isPasswordReady = passwordRequirements.every((requirement) => requirement.met);
+  const canSubmit =
+    isOnline &&
+    !submitting &&
+    email.trim() &&
+    firstName.trim() &&
+    lastName.trim() &&
+    age.trim() &&
+    isPasswordReady;
+
+  useEffect(() => {
+    if (!isOpen) {
+      setMessage("");
+      setStatusMessage("");
+    }
+  }, [isOpen]);
+
+  if (!isGuest) {
+    return null;
+  }
+
+  async function submitEmail() {
+    if (!canSubmit) return;
+
+    setSubmitting(true);
+    setMessage("");
+    setStatusMessage("");
+
+    try {
+      const response = await convertGuestWithEmail({
+        age,
+        email,
+        firstName,
+        lastName,
+        password,
+      });
+      setStatusMessage(response.message);
+      onComplete();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to create account.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function runOAuth(provider: "apple" | "google") {
+    if (!isOnline) {
+      setMessage("Authentication is unavailable while offline.");
+      return;
+    }
+
+    setSubmitting(true);
+    setMessage("");
+    setStatusMessage("");
+
+    try {
+      const { redirectUrl, url } = await startOAuth(provider, { link: true });
+      const result = await openAuthUrl(url, redirectUrl);
+
+      if (result.type !== "success" || !result.url) {
+        setStatusMessage(
+          result.type === "opened"
+            ? "Complete the provider prompt to link your account."
+            : "Account linking was cancelled.",
+        );
+        return;
+      }
+
+      await completeOAuthFromUrl(result.url);
+      setStatusMessage("Account linked. Your progress is saved.");
+      onComplete();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not link account.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Modal animationType="fade" onRequestClose={onClose} visible={isOpen}>
+      <SafeAreaProvider>
+        <SafeAreaView edges={["top", "bottom"]} style={styles.onboardingRoot}>
+          <ScrollView
+            contentContainerStyle={styles.saveProgressBody}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={styles.onboardingTitle}>Save your progress</Text>
+            <Text style={styles.onboardingCopy}>{reason}</Text>
+            {!isOnline ? (
+              <Text style={styles.errorText}>Account creation is unavailable while offline.</Text>
+            ) : null}
+            <View style={styles.providerGrid}>
+              <Pressable
+                disabled={submitting || !isOnline}
+                onPress={() => void runOAuth("google")}
+                style={[styles.providerButton, !isOnline ? styles.disabled : null]}
+              >
+                <Text style={styles.providerText}>Google</Text>
+              </Pressable>
+              <Pressable
+                disabled={submitting || !isOnline}
+                onPress={() => void runOAuth("apple")}
+                style={[styles.providerButton, !isOnline ? styles.disabled : null]}
+              >
+                <Text style={styles.providerText}>Apple</Text>
+              </Pressable>
+            </View>
+            <View style={styles.webMetricGrid}>
+              <TextInput
+                onChangeText={setFirstName}
+                placeholder="First name"
+                placeholderTextColor="#8D99AD"
+                style={styles.input}
+                value={firstName}
+              />
+              <TextInput
+                onChangeText={setLastName}
+                placeholder="Last name"
+                placeholderTextColor="#8D99AD"
+                style={styles.input}
+                value={lastName}
+              />
+            </View>
+            <TextInput
+              autoCapitalize="none"
+              keyboardType="email-address"
+              onChangeText={setEmail}
+              placeholder="Email"
+              placeholderTextColor="#8D99AD"
+              style={styles.input}
+              value={email}
+            />
+            <TextInput
+              autoCapitalize="none"
+              onChangeText={setPassword}
+              placeholder="Password"
+              placeholderTextColor="#8D99AD"
+              secureTextEntry
+              style={styles.input}
+              value={password}
+            />
+            <TextInput
+              keyboardType="number-pad"
+              onChangeText={setAge}
+              placeholder="Age"
+              placeholderTextColor="#8D99AD"
+              style={styles.input}
+              value={age}
+            />
+            {message ? <Text style={styles.errorText}>{message}</Text> : null}
+            {statusMessage ? <Text style={styles.successText}>{statusMessage}</Text> : null}
+            <Pressable
+              disabled={!canSubmit}
+              onPress={() => void submitEmail()}
+              style={[styles.primaryButton, !canSubmit ? styles.disabled : null]}
+            >
+              <Text style={styles.primaryButtonText}>
+                {submitting ? "Saving..." : "Create account"}
+              </Text>
+            </Pressable>
+            <Pressable disabled={submitting} onPress={onClose} style={styles.secondaryButton}>
+              <Text style={styles.secondaryButtonText}>Not now</Text>
+            </Pressable>
+          </ScrollView>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function MobileFirstLaunchFlow({
+  isOnline,
+  onComplete,
+}: {
+  isOnline: boolean;
+  onComplete: () => void;
+}) {
+  const accountGateIndex = onboardingSteps.length;
+  const totalSteps = accountGateIndex + 1;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [fundingInput, setFundingInput] = useState("1000");
+  const [overLimitMessage, setOverLimitMessage] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [age, setAge] = useState("");
+  const isAccountGate = activeIndex === accountGateIndex;
+  const activeStep = isAccountGate ? null : onboardingSteps[activeIndex];
+  const isLastTourStep = activeIndex === accountGateIndex - 1;
+  const progressPercent = ((activeIndex + 1) / totalSteps) * 100;
+  const fundingAmount = Math.max(1, Math.min(1000, Math.round(Number(fundingInput) || 1000)));
+  const passwordRequirements = [
+    { label: "At least 10 characters", met: password.length >= 10 },
+    { label: "One uppercase letter", met: /[A-Z]/.test(password) },
+    { label: "One lowercase letter", met: /[a-z]/.test(password) },
+    { label: "One number", met: /[0-9]/.test(password) },
+    { label: "One symbol", met: /[^A-Za-z0-9]/.test(password) },
+  ];
+  const isSignupPasswordReady = passwordRequirements.every((requirement) => requirement.met);
+  const canCreateAccount =
+    isOnline &&
+    !saving &&
+    email.trim() &&
+    firstName.trim() &&
+    lastName.trim() &&
+    age.trim() &&
+    isSignupPasswordReady;
+
+  function setCashPreset(amount: number) {
+    setFundingInput(String(amount));
+    setOverLimitMessage("");
+  }
+
+  async function finishLaunch(accessToken: string) {
+    await ensureMobileAuthSetup(accessToken);
+    await completeOnboarding(accessToken, fundingAmount);
+    await markMobileLaunchComplete();
+    onComplete();
+  }
+
+  async function skipToGuest() {
+    if (!isOnline) {
+      setError("Onboarding updates are unavailable while offline.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const guestSession = await signInAnonymously();
+      await finishLaunch(guestSession.access_token);
+    } catch (launchError) {
+      setError(
+        launchError instanceof Error ? launchError.message : "Unable to start guest mode.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createAccountWithEmail() {
+    if (!canCreateAccount) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await signUp({
+        age,
+        email,
+        firstName,
+        lastName,
+        password,
+      });
+
+      const { data } = await supabase.auth.getSession();
+      if (!data.session?.access_token) {
+        setError(response.message);
+        return;
+      }
+
+      await finishLaunch(data.session.access_token);
+    } catch (launchError) {
+      setError(
+        launchError instanceof Error ? launchError.message : "Unable to create account.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createAccountWithOAuth(provider: "apple" | "google") {
+    if (!isOnline) {
+      setError("Authentication is unavailable while offline.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const { redirectUrl, url } = await startOAuth(provider);
+      const result = await openAuthUrl(url, redirectUrl);
+
+      if (result.type !== "success" || !result.url) {
+        setError(
+          result.type === "opened"
+            ? "Complete the provider prompt to finish creating your account."
+            : "Account creation was cancelled.",
+        );
+        return;
+      }
+
+      await completeOAuthFromUrl(result.url);
+      const { data } = await supabase.auth.getSession();
+
+      if (!data.session?.access_token) {
+        throw new Error("Account setup did not return a session.");
+      }
+
+      await finishLaunch(data.session.access_token);
+    } catch (launchError) {
+      setError(
+        launchError instanceof Error ? launchError.message : "Could not finish account setup.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal animationType="fade" visible>
+      <SafeAreaProvider>
+        <SafeAreaView edges={["top", "bottom"]} style={styles.onboardingRoot}>
+          <View style={styles.onboardingProgressTrack}>
+            <View
+              style={[styles.onboardingProgressFill, { width: `${progressPercent}%` }]}
+            />
+          </View>
+          <Text style={styles.onboardingStepText}>
+            Step {activeIndex + 1} of {totalSteps}
+          </Text>
+
+          {activeIndex > 0 ? (
+            <View style={styles.onboardingHeader}>
+              <Image
+                resizeMode="contain"
+                source={require("../assets/logo.png")}
+                style={styles.onboardingLogo}
+              />
+              <View />
+            </View>
+          ) : null}
+
+          <ScrollView
+            contentContainerStyle={styles.onboardingBody}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            style={styles.onboardingBodyScroll}
+          >
+            {isAccountGate ? (
+              <>
+                <PixelIcon path="/onboarding-icons/ready.png" size={92} />
+                <Text style={styles.onboardingTitle}>Create your account</Text>
+                <Text style={styles.onboardingCopy}>
+                  Save your portfolio, trades, and achievements across devices. Or skip for now and
+                  explore first.
+                </Text>
+                <View style={styles.providerGrid}>
+                  <Pressable
+                    disabled={saving || !isOnline}
+                    onPress={() => void createAccountWithOAuth("google")}
+                    style={[styles.providerButton, !isOnline ? styles.disabled : null]}
+                  >
+                    <Text style={styles.providerText}>Google</Text>
+                  </Pressable>
+                  <Pressable
+                    disabled={saving || !isOnline}
+                    onPress={() => void createAccountWithOAuth("apple")}
+                    style={[styles.providerButton, !isOnline ? styles.disabled : null]}
+                  >
+                    <Text style={styles.providerText}>Apple</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.webMetricGrid}>
+                  <TextInput
+                    onChangeText={setFirstName}
+                    placeholder="First name"
+                    placeholderTextColor="#8D99AD"
+                    style={styles.input}
+                    value={firstName}
+                  />
+                  <TextInput
+                    onChangeText={setLastName}
+                    placeholder="Last name"
+                    placeholderTextColor="#8D99AD"
+                    style={styles.input}
+                    value={lastName}
+                  />
+                </View>
+                <TextInput
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  onChangeText={setEmail}
+                  placeholder="Email"
+                  placeholderTextColor="#8D99AD"
+                  style={styles.input}
+                  value={email}
+                />
+                <TextInput
+                  autoCapitalize="none"
+                  onChangeText={setPassword}
+                  placeholder="Password"
+                  placeholderTextColor="#8D99AD"
+                  secureTextEntry
+                  style={styles.input}
+                  value={password}
+                />
+                <TextInput
+                  keyboardType="number-pad"
+                  onChangeText={setAge}
+                  placeholder="Age"
+                  placeholderTextColor="#8D99AD"
+                  style={styles.input}
+                  value={age}
+                />
+              </>
+            ) : activeStep?.label === "Welcome" ? (
+              <Image
+                resizeMode="contain"
+                source={require("../assets/logo.png")}
+                style={styles.onboardingHeroLogo}
+              />
+            ) : (
+              <PixelIcon path={activeStep?.icon ?? "/onboarding-icons/welcome-mark.png"} size={92} />
+            )}
+
+            {!isAccountGate ? (
+              <>
+                <Text style={styles.onboardingTitle}>{activeStep?.title}</Text>
+                <Text style={styles.onboardingCopy}>{activeStep?.body}</Text>
+              </>
+            ) : null}
+
+            {activeStep?.label === "Add cash" ? (
+              <View style={styles.onboardingExample}>
+                <Text style={styles.onboardingCashLabel}>Set starting cash</Text>
+                <View style={styles.onboardingPresetRow}>
+                  {[100, 250, 500, 1000].map((amount) => (
+                    <Pressable
+                      key={amount}
+                      onPress={() => setCashPreset(amount)}
+                      style={[
+                        styles.onboardingPresetButton,
+                        fundingAmount === amount ? styles.onboardingPresetActive : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.onboardingPresetText,
+                          fundingAmount === amount ? styles.onboardingPresetTextActive : null,
+                        ]}
+                      >
+                        {formatWholeCurrency(amount)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={[styles.modalHelp, overLimitMessage ? styles.warningText : null]}>
+                  {overLimitMessage ||
+                    `Add ${formatWholeCurrency(fundingAmount)} to your account. This is not real money.`}
+                </Text>
+              </View>
+            ) : null}
+
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          </ScrollView>
+
+          <View style={styles.onboardingFooter}>
+            <Pressable
+              disabled={saving || activeIndex === 0}
+              onPress={() => setActiveIndex((index) => Math.max(0, index - 1))}
+              style={[styles.onboardingFooterButton, activeIndex === 0 ? styles.disabled : null]}
+            >
+              <Text style={styles.onboardingFooterText}>Back</Text>
+            </Pressable>
+            {isAccountGate ? (
+              <>
+                <Pressable
+                  disabled={saving || !canCreateAccount}
+                  onPress={() => void createAccountWithEmail()}
+                  style={[
+                    styles.onboardingPrimaryButton,
+                    !canCreateAccount ? styles.disabled : null,
+                  ]}
+                >
+                  <Text style={styles.onboardingPrimaryText}>
+                    {saving ? "Saving..." : "Create account"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  disabled={saving || !isOnline}
+                  onPress={() => void skipToGuest()}
+                  style={[styles.onboardingFooterButton, !isOnline ? styles.disabled : null]}
+                >
+                  <Text style={styles.onboardingFooterText}>Skip for now</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                disabled={saving || (isLastTourStep && !isOnline)}
+                onPress={() => {
+                  if (isLastTourStep) {
+                    setActiveIndex(accountGateIndex);
+                    return;
+                  }
+                  setActiveIndex((index) => Math.min(accountGateIndex - 1, index + 1));
+                }}
+                style={[
+                  styles.onboardingPrimaryButton,
+                  isLastTourStep && !isOnline ? styles.disabled : null,
+                ]}
+              >
+                <Text style={styles.onboardingPrimaryText}>
+                  {isLastTourStep ? "Continue" : "Continue"}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
@@ -7679,6 +8460,83 @@ const styles = StyleSheet.create({
     color: "#07101F",
     fontSize: 14,
     fontWeight: "900",
+  },
+  saveProgressBody: {
+    gap: 14,
+    paddingBottom: 28,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+  },
+  guestBanner: {
+    alignItems: "center",
+    backgroundColor: "rgba(94, 233, 180, 0.12)",
+    borderColor: "rgba(94, 233, 180, 0.28)",
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  guestBannerAction: {
+    color: "#5EE9B4",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  guestBannerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  guestBannerText: {
+    color: "#93A3BD",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  guestBannerTitle: {
+    color: "#F6F8FC",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  guestSettingsCard: {
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 12,
+    marginTop: 12,
+    padding: 16,
+  },
+  guestSettingsTitle: {
+    color: "#F6F8FC",
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  guestInlineNotice: {
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 10,
+    marginTop: 12,
+    padding: 14,
+  },
+  guestInlineNoticeButton: {
+    alignSelf: "flex-start",
+    backgroundColor: "#11B982",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  guestInlineNoticeButtonText: {
+    color: "#07101F",
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  guestInlineNoticeText: {
+    color: "#CBD5E1",
+    fontSize: 14,
+    lineHeight: 20,
   },
   segmented: {
     backgroundColor: "rgba(0, 0, 0, 0.2)",

@@ -1,7 +1,7 @@
 import { apiError, apiOk } from "@/lib/api/responses";
 import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
 import { getChallengeBySlug, getChallengeSnapshot } from "@/lib/challenges/account";
-import { guardMutation, requireSupabaseUser } from "@/lib/api/guards";
+import { guardMutation, requireRegisteredUser } from "@/lib/api/guards";
 import { createServiceClient } from "@/lib/supabase/service";
 import { revalidatePath } from "next/cache";
 
@@ -15,7 +15,7 @@ export async function POST(
     await guardMutation(request, { limit: 20, scope: "challenge-leave", windowMs: 60_000 });
 
     const { slug } = await params;
-    const auth = await requireSupabaseUser(request, {
+    const auth = await requireRegisteredUser(request, {
       limit: 20,
       scope: "challenge-leave:user",
       windowMs: 60_000,

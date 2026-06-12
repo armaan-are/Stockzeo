@@ -1,5 +1,6 @@
 import { apiOk } from "@/lib/api/responses";
 import { requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { isAnonymousUser } from "@/lib/auth/guest";
 import { getDailyMarketSnapshot } from "@/lib/market/daily-snapshot";
 import { getAccountSnapshot } from "@/lib/trading/account";
 import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
@@ -96,6 +97,7 @@ export async function GET(request: Request) {
       user: {
         email: user.email,
         id: user.id,
+        isAnonymous: isAnonymousUser(user),
       },
       userAchievements: userAchievementsResult.error
         ? []

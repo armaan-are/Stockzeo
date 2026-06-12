@@ -1,3 +1,7 @@
+import {
+  GUEST_ACCOUNT_REQUIRED_MESSAGE,
+  isAnonymousUser,
+} from "@/lib/auth/guest";
 import { apiError } from "@/lib/api/responses";
 import { assertSameOrigin } from "@/lib/security/request";
 import { assertRateLimit, getRateLimitKey } from "@/lib/security/rate-limit";
@@ -43,6 +47,24 @@ export async function requireSupabaseUser(request: Request, rate?: RateLimitOpti
   }
 
   return { response: null, supabase, user };
+}
+
+export async function requireRegisteredUser(request: Request, rate?: RateLimitOptions) {
+  const auth = await requireSupabaseUser(request, rate);
+
+  if (auth.response || !auth.user) {
+    return auth;
+  }
+
+  if (isAnonymousUser(auth.user)) {
+    return {
+      response: apiError(GUEST_ACCOUNT_REQUIRED_MESSAGE, 403),
+      supabase: auth.supabase,
+      user: null,
+    };
+  }
+
+  return auth;
 }
 
 export async function readJsonBody<T>(

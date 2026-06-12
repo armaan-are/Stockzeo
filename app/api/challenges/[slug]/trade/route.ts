@@ -1,7 +1,12 @@
 import { apiOk } from "@/lib/api/responses";
 import { awardAchievement } from "@/lib/achievements/engine";
 import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
-import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
+import {
+  guardMutation,
+  readJsonBody,
+  requireRegisteredUser,
+  routeError,
+} from "@/lib/api/guards";
 import {
   executeChallengeTrade,
   getChallengeBySlug,
@@ -41,7 +46,7 @@ export async function POST(
       throw new Error("Provide a symbol and trade side.");
     }
 
-    const auth = await requireSupabaseUser(request, {
+    const auth = await requireRegisteredUser(request, {
       limit: 25,
       scope: "challenge-trade:user",
       windowMs: 60_000,

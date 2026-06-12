@@ -33,6 +33,10 @@
 - Add production redirect URLs:
   `https://www.stockzeo.com/auth/callback` and
   `https://www.stockzeo.com/auth/callback?next=/reset-password`.
+- Enable Supabase Auth anonymous sign-ins for iOS guest mode.
+- Add iOS mobile redirect URLs:
+  `stockzeo://auth/callback` and
+  `stockzeo://auth/callback?flow=password-recovery`.
 - Keep any temporary preview redirect URLs only while they are actively needed,
   and remove stale preview domains after the canonical production URLs work.
 - Schedule a weekday Cloudflare Cron HTTP call every 15 minutes to

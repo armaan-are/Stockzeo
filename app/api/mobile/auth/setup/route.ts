@@ -1,6 +1,8 @@
 import { awardAchievement } from "@/lib/achievements/engine";
 import { apiOk } from "@/lib/api/responses";
 import { requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { isAnonymousUser } from "@/lib/auth/guest";
+import { assertRateLimit, getRateLimitKey } from "@/lib/security/rate-limit";
 import { DEFAULT_STARTING_CASH } from "@/lib/trading/constants";
 
 export const dynamic = "force-dynamic";
@@ -24,11 +26,21 @@ export async function POST(request: Request) {
     }
 
     const { supabase, user } = auth;
+    const anonymous = isAnonymousUser(user);
+
+    if (anonymous) {
+      await assertRateLimit({
+        key: getRateLimitKey(request, "mobile-auth-setup:anonymous"),
+        limit: 8,
+        windowMs: 60_000,
+      });
+    }
+
     const body = (await request.json()) as SetupBody;
     const metadata = user.user_metadata ?? {};
     const fullName =
       typeof metadata.full_name === "string" ? metadata.full_name.trim() : "";
-    const [fallbackFirstName = "StockZeo", ...fallbackLastNameParts] =
+    const [fallbackFirstName = anonymous ? "Guest" : "StockZeo", ...fallbackLastNameParts] =
       fullName.split(" ").filter(Boolean);
     const firstName =
       typeof body.firstName === "string" && body.firstName.trim()
@@ -41,7 +53,7 @@ export async function POST(request: Request) {
         ? body.lastName.trim()
         : typeof metadata.last_name === "string" && metadata.last_name.trim()
           ? metadata.last_name.trim()
-          : fallbackLastNameParts.join(" ") || "Trader";
+          : fallbackLastNameParts.join(" ") || (anonymous ? "Trader" : "Trader");
     const submittedAge = Number(body.age);
     const metadataAge = Number(metadata.age);
     const age = Number.isInteger(submittedAge) && submittedAge > 0
@@ -61,7 +73,7 @@ export async function POST(request: Request) {
         "First Name": firstName,
         "Last Name": lastName,
         age,
-        email: user.email ?? "",
+        email: user.email ?? (anonymous ? "" : ""),
         role: "user",
       },
       { onConflict: "auth_user_id" },
@@ -113,7 +125,11 @@ export async function POST(request: Request) {
 
     await awardAchievement(supabase, user.id, "account-opened");
 
-    return apiOk({ message: "Account setup complete.", status: "success" });
+    return apiOk({
+      isAnonymous: anonymous,
+      message: "Account setup complete.",
+      status: "success",
+    });
   } catch (error) {
     return routeError(error, "Unable to complete mobile account setup.", 400);
   }
