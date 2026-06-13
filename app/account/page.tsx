@@ -33,7 +33,7 @@ export default async function PortfolioPage() {
   const [profileResult, snapshot, historyResult, friendshipsResult] =
     await Promise.all([
       supabase
-        .from("friend_profiles")
+        .from("users")
         .select('auth_user_id,email,"First Name","Last Name"')
         .eq("auth_user_id", user.id)
         .maybeSingle(),

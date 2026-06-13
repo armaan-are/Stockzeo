@@ -1,13 +1,15 @@
 drop view if exists public.friend_profiles;
 
 create view public.friend_profiles
-with (security_invoker = true) as
+with (security_barrier = true) as
 select
   auth_user_id,
   email,
   "First Name",
   "Last Name"
 from public.users;
+
+grant select on public.friend_profiles to authenticated;
 
 drop policy if exists "accepted friends can read trade activity" on public.trades;
 

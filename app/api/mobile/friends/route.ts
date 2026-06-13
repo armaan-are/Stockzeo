@@ -1,5 +1,6 @@
 import { apiOk } from "@/lib/api/responses";
 import { requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { createServiceClient } from "@/lib/supabase/service";
 
 type Friendship = {
   addressee_id: string | null;
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
     }
 
     const { supabase, user } = auth;
+    const service = createServiceClient();
     const friendshipsResult = await supabase
       .from("friendships")
       .select("id,requester_id,addressee_id,status,created_at,updated_at")
@@ -47,7 +49,7 @@ export async function GET(request: Request) {
 
     const [profilesResult, tradesResult] = await Promise.all([
       friendIds.length
-        ? supabase
+        ? service
             .from("users")
             .select('auth_user_id,email,"First Name","Last Name"')
             .in("auth_user_id", friendIds)

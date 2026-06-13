@@ -19,13 +19,34 @@ test("portfolio trade migration makes orders atomic and rate limits durable", as
   assert.match(sql, /grant execute on function public\.execute_portfolio_market_trade[\s\S]*to service_role/);
 });
 
-test("friends migration documents social visibility in the repo", async () => {
-  const sql = await readFile(
-    new URL("../supabase/migrations/20260612000000_friends_social.sql", import.meta.url),
-    "utf8"
-  );
+test("friends profile lookups stay server mediated", async () => {
+  const [friendsSql, cleanupSql, searchRoute, mobileFriendsRoute] =
+    await Promise.all([
+      readFile(
+        new URL(
+          "../supabase/migrations/20260612000000_friends_social.sql",
+          import.meta.url
+        ),
+        "utf8"
+      ),
+      readFile(
+        new URL(
+          "../supabase/migrations/20260613001000_remove_friend_profiles_view.sql",
+          import.meta.url
+        ),
+        "utf8"
+      ),
+      readFile(new URL("../app/api/friends/search/route.ts", import.meta.url), "utf8"),
+      readFile(
+        new URL("../app/api/mobile/friends/route.ts", import.meta.url),
+        "utf8"
+      ),
+    ]);
 
-  assert.match(sql, /create view public\.friend_profiles/);
-  assert.match(sql, /security_invoker = true/);
-  assert.match(sql, /accepted friends can read trade activity/);
+  assert.match(friendsSql, /accepted friends can read trade activity/);
+  assert.match(cleanupSql, /drop view if exists public\.friend_profiles/);
+  assert.match(searchRoute, /createServiceClient/);
+  assert.match(searchRoute, /\.from\("users"\)/);
+  assert.match(mobileFriendsRoute, /createServiceClient/);
+  assert.match(mobileFriendsRoute, /\.from\("users"\)/);
 });

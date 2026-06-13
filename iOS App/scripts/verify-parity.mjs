@@ -226,8 +226,8 @@ addCheck(
   ["Onboarding modal", "function OnboardingFlowModal"],
   ["Add cash modal", "function AddCashModal"],
   ["Cash-out modal", "function CashOutModal"],
-  ["Native stock chart", "function StockPriceChart"],
-  ["Dashboard utility rail", "function DashboardUtilityRail"],
+  ["Native stock chart", "stockChartPoints"],
+  ["Native shared chart component", "<MobileChart"],
 ].forEach(([label, signature]) => {
   addCheck(`${label} is implemented`, appSource.includes(signature), signature);
 });
@@ -237,8 +237,9 @@ addCheck(
   ["Dashboard Trade quick action", 'label="Trade"'],
   ["Dashboard Withdraw quick action", 'label="Withdraw"'],
   ["Dashboard History quick action", 'label="History"'],
-  ["Dashboard History scroll behavior", "onScrollToActivity"],
-  ["Dashboard Withdraw cash-out target", "setCashOutHolding(cashOutTarget)"],
+  ["Dashboard History scroll behavior", "onOpenAccountHistory"],
+  ["Dashboard Account history layout scroll", "onHistoryLayout"],
+  ["Dashboard Withdraw modal", "setIsWithdrawOpen(true)"],
 ].forEach(([label, signature]) => {
   addCheck(`${label} is wired`, appSource.includes(signature), signature);
 });

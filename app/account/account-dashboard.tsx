@@ -106,7 +106,7 @@ function getPerformancePoints(
       .filter((point) => point.recorded_on)
       .map((point) => ({
         timestamp: new Date(`${point.recorded_on}T12:00:00`).getTime(),
-        value: Number(point.total_value ?? 0),
+        value: Number(point.cash_balance ?? 0) + Number(point.total_value ?? 0),
       })),
     {
       timestamp: Date.now(),

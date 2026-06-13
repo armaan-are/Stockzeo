@@ -3,6 +3,7 @@ import FriendsDashboard from "@/app/friends/friends-dashboard";
 import AppSidebar from "@/components/app-sidebar";
 import { AppContent } from "@/components/content-container";
 import type { FriendProfile, Friendship } from "@/lib/challenges/types";
+import { createServiceClient } from "@/lib/supabase/service";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
@@ -33,6 +34,7 @@ export default async function FriendsPage() {
     redirect("/login");
   }
 
+  const service = createServiceClient();
   const friendshipsResult = await supabase
     .from("friendships")
     .select("id,requester_id,addressee_id,status,created_at,updated_at")
@@ -52,8 +54,8 @@ export default async function FriendsPage() {
   const profileIds = Array.from(new Set([...friendIds, ...requestProfileIds]));
   const [profilesResult, tradesResult] = await Promise.all([
     profileIds.length
-      ? supabase
-          .from("friend_profiles")
+      ? service
+          .from("users")
           .select('auth_user_id,email,"First Name","Last Name"')
           .in("auth_user_id", profileIds)
       : Promise.resolve({ data: [], error: null }),

@@ -1,6 +1,7 @@
 import { apiError, apiOk } from "@/lib/api/responses";
 import { requireRegisteredUser } from "@/lib/api/guards";
 import { sanitizeSearchTerm } from "@/lib/security/request";
+import { createServiceClient } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
 
@@ -23,15 +24,16 @@ export async function GET(request: Request) {
       return auth.response;
     }
 
-    const { supabase, user } = auth;
+    const { user } = auth;
     const cleanQuery = sanitizeSearchTerm(query);
 
     if (cleanQuery.length < 2) {
       return apiOk({ results: [] });
     }
 
-    const { data, error } = await supabase
-      .from("friend_profiles")
+    const service = createServiceClient();
+    const { data, error } = await service
+      .from("users")
       .select('auth_user_id,email,"First Name","Last Name"')
       .neq("auth_user_id", user.id)
       .or(
