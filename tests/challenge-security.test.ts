@@ -29,6 +29,36 @@ test("settlement route requires the configured bearer secret", async () => {
   assert.match(source, /Unauthorized settlement request/);
 });
 
+test("password reset requests expire in 30 minutes and stay service-only", async () => {
+  const [sql, helper, callback, resetAction] = await Promise.all([
+    readFile(
+      new URL(
+        "../supabase/migrations/20260618000000_password_reset_request_expiry.sql",
+        import.meta.url
+      ),
+      "utf8"
+    ),
+    readFile(
+      new URL("../lib/security/password-reset.ts", import.meta.url),
+      "utf8"
+    ),
+    readFile(new URL("../app/auth/callback/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/reset-password/actions.ts", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(sql, /create table if not exists public\.password_reset_requests/);
+  assert.match(sql, /expires_at timestamptz not null/);
+  assert.match(sql, /token_hash text unique not null/);
+  assert.match(sql, /alter table public\.password_reset_requests enable row level security/);
+  assert.match(sql, /revoke all on public\.password_reset_requests from anon, authenticated/);
+  assert.match(sql, /grant all on public\.password_reset_requests to service_role/);
+  assert.match(helper, /PASSWORD_RESET_TTL_MS = 30 \* 60 \* 1000/);
+  assert.match(callback, /verifyPasswordResetRequest/);
+  assert.match(callback, /PASSWORD_RESET_COOKIE/);
+  assert.match(resetAction, /verifyPasswordResetRequest/);
+  assert.match(resetAction, /consumePasswordResetRequest/);
+});
+
 test("challenge progression migration makes orders atomic and caches private ranks", async () => {
   const sql = await readFile(
     new URL(

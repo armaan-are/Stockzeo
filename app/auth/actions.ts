@@ -3,9 +3,11 @@
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { awardAchievement } from "@/lib/achievements/engine";
 import { createAppUrl, getRequestAppOrigin } from "@/lib/app-url";
+import { createPasswordResetRequest } from "@/lib/security/password-reset";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { assertRateLimit } from "@/lib/security/rate-limit";
 import { sanitizeReturnPath } from "@/lib/security/request";
+import { createServiceClient } from "@/lib/supabase/service";
 import {
   DEFAULT_STARTING_CASH,
 } from "@/lib/trading/constants";
@@ -312,15 +314,26 @@ export async function requestPasswordReset(
     return { message: "Add your Supabase URL and anon key to .env.local." };
   }
 
-  const requestHeaders = await headers();
-  const origin = getRequestAppOrigin(requestHeaders);
-  const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: createAppUrl("/auth/callback?next=/reset-password", origin),
-  });
+  try {
+    const requestHeaders = await headers();
+    const origin = getRequestAppOrigin(requestHeaders);
+    const { token } = await createPasswordResetRequest(
+      createServiceClient(),
+      email
+    );
+    const supabase = await createClient();
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: createAppUrl(
+        `/auth/callback?next=/reset-password&reset_request=${encodeURIComponent(token)}`,
+        origin
+      ),
+    });
 
-  if (error) {
-    return { message: error.message };
+    if (error) {
+      console.warn("[auth] Password reset request failed.", error);
+    }
+  } catch (error) {
+    console.warn("[auth] Password reset request failed.", error);
   }
 
   return {

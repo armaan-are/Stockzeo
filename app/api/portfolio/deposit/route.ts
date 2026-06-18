@@ -1,5 +1,5 @@
 import { apiOk } from "@/lib/api/responses";
-import { guardMutation, requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
 import {
   getAccountSnapshot,
   toMoney,
@@ -14,7 +14,7 @@ async function getDepositAmount(request: Request) {
   const contentType = request.headers.get("content-type") ?? "";
 
   if (contentType.includes("application/json")) {
-    const body = (await request.json()) as { amount?: unknown };
+    const body = await readJsonBody<{ amount?: unknown }>(request);
     return Number(body.amount);
   }
 

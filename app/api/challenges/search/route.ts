@@ -1,7 +1,8 @@
 import { apiError, apiOk } from "@/lib/api/responses";
+import { requireSupabaseUser } from "@/lib/api/guards";
 import { ensurePrimaryCampusMembership, getCampusStatus } from "@/lib/campus/account";
 import { sanitizeSearchTerm } from "@/lib/security/request";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
@@ -19,13 +20,14 @@ export async function GET(request: Request) {
       return apiOk({ results: [] });
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const auth = await requireSupabaseUser(request, {
+      limit: 40,
+      scope: "challenge-search:user",
+      windowMs: 60_000,
+    });
 
-    if (!user) {
-      return apiError("You must be signed in to search challenges.", 401);
+    if (auth.response || !auth.user) {
+      return auth.response;
     }
 
     const cleanQuery = sanitizeSearchTerm(query);
@@ -35,8 +37,8 @@ export async function GET(request: Request) {
     }
 
     const service = createServiceClient();
-    await ensurePrimaryCampusMembership(service, user);
-    const campus = await getCampusStatus(service, user);
+    await ensurePrimaryCampusMembership(service, auth.user);
+    const campus = await getCampusStatus(service, auth.user);
     const { data, error } = await service
       .from("challenge_definitions")
       .select("id,slug,title,subtitle,description,starting_cash,ends_at,is_active,kind,scope,cadence")

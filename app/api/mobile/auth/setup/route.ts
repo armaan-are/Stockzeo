@@ -1,6 +1,6 @@
 import { awardAchievement } from "@/lib/achievements/engine";
 import { apiOk } from "@/lib/api/responses";
-import { requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
 import { isAnonymousUser } from "@/lib/auth/guest";
 import { assertRateLimit, getRateLimitKey } from "@/lib/security/rate-limit";
 import { DEFAULT_STARTING_CASH } from "@/lib/trading/constants";
@@ -15,6 +15,12 @@ type SetupBody = {
 
 export async function POST(request: Request) {
   try {
+    await guardMutation(request, {
+      limit: 20,
+      scope: "mobile-auth-setup",
+      windowMs: 60_000,
+    });
+
     const auth = await requireSupabaseUser(request, {
       limit: 20,
       scope: "mobile-auth-setup:user",
@@ -36,7 +42,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const body = (await request.json()) as SetupBody;
+    const body = await readJsonBody<SetupBody>(request);
     const metadata = user.user_metadata ?? {};
     const fullName =
       typeof metadata.full_name === "string" ? metadata.full_name.trim() : "";

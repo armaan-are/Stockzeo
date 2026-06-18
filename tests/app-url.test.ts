@@ -38,6 +38,19 @@ test("uses the current request origin for local and production hosts", () => {
   );
 });
 
+test("prefers the production request host over a stale localhost origin", () => {
+  assert.equal(
+    getRequestAppOrigin(
+      new Headers({
+        host: "www.stockzeo.com",
+        origin: "http://localhost:3000",
+        "x-forwarded-proto": "https",
+      })
+    ),
+    PUBLIC_RELEASE_ORIGIN
+  );
+});
+
 test("falls back to forwarded host when an origin header is absent", () => {
   assert.equal(
     getRequestAppOrigin(
@@ -48,4 +61,22 @@ test("falls back to forwarded host when an origin header is absent", () => {
     ),
     PUBLIC_RELEASE_ORIGIN
   );
+});
+
+test("ignores a localhost site URL fallback in production", () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  process.env.NODE_ENV = "production";
+  process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
+
+  try {
+    assert.equal(getConfiguredAppOrigin(), PUBLIC_RELEASE_ORIGIN);
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
+    if (originalSiteUrl) {
+      process.env.NEXT_PUBLIC_SITE_URL = originalSiteUrl;
+    } else {
+      delete process.env.NEXT_PUBLIC_SITE_URL;
+    }
+  }
 });

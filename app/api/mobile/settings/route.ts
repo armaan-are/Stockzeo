@@ -1,8 +1,9 @@
 import { apiOk } from "@/lib/api/responses";
-import { readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { guardMutation, readJsonBody, requireSupabaseUser, routeError } from "@/lib/api/guards";
 import { GUEST_ACCOUNT_REQUIRED_MESSAGE, isAnonymousUser } from "@/lib/auth/guest";
 import { createAppUrl, getRequestAppOrigin } from "@/lib/app-url";
 import { createCampusVerificationRequest, getCampusStatus } from "@/lib/campus/account";
+import { createPasswordResetRequest } from "@/lib/security/password-reset";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -74,6 +75,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    await guardMutation(request, {
+      limit: 30,
+      scope: "mobile-settings-mutate",
+      windowMs: 60_000,
+    });
+
     const auth = await requireSupabaseUser(request, {
       limit: 30,
       scope: "mobile-settings-mutate:user",
@@ -186,8 +193,15 @@ export async function POST(request: Request) {
       }
 
       const origin = getRequestAppOrigin(request.headers);
+      const { token } = await createPasswordResetRequest(
+        createServiceClient(),
+        user.email
+      );
       const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-        redirectTo: createAppUrl("/auth/callback?next=/reset-password", origin),
+        redirectTo: createAppUrl(
+          `/auth/callback?next=/reset-password&reset_request=${encodeURIComponent(token)}`,
+          origin
+        ),
       });
 
       if (error) {

@@ -165,7 +165,7 @@ const documents: SupportDocument[] = [
         title: "Security notes",
         id: "security-notes",
         paragraphs: [
-          "Reset links expire. If a link fails, request a new one. StockZeo never stores or displays your plaintext password.",
+          "Reset links expire after 30 minutes or after one successful password change. If a link fails, request a new one. StockZeo never stores or displays your plaintext password.",
         ],
       },
     ],

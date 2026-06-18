@@ -15,6 +15,8 @@
 
 - Run `docs/supabase-mvp.sql`.
 - Run `supabase/migrations/20260526020000_challenges_campus_arenas.sql`.
+- Run `supabase/migrations/20260618000000_password_reset_request_expiry.sql`
+  so password reset links are app-enforced to expire after 30 minutes.
 - Optionally generate the full `.edu` campus name mapping with
   `node scripts/generate-campus-domain-seed.mjs > /tmp/campus-domains.sql`,
   review it, and apply it in Supabase.

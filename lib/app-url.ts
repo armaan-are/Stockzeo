@@ -13,19 +13,60 @@ function normalizeOrigin(value: string | null | undefined) {
   }
 }
 
+function isLocalOrigin(origin: string) {
+  try {
+    const { hostname } = new URL(origin);
+    return hostname === "localhost" || hostname === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
+
+function createOriginFromHost(
+  host: string | null | undefined,
+  protocol: string | null | undefined
+) {
+  if (!host) {
+    return null;
+  }
+
+  const normalizedProtocol =
+    protocol?.split(",")[0]?.trim() ||
+    (host.startsWith("localhost") || host.startsWith("127.0.0.1")
+      ? "http"
+      : "https");
+
+  return normalizeOrigin(`${normalizedProtocol}://${host.split(",")[0]?.trim()}`);
+}
+
 export function getConfiguredAppOrigin() {
-  return normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL) ?? PUBLIC_RELEASE_ORIGIN;
+  const configuredOrigin = normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+
+  if (
+    process.env.NODE_ENV === "production" &&
+    configuredOrigin &&
+    isLocalOrigin(configuredOrigin)
+  ) {
+    return PUBLIC_RELEASE_ORIGIN;
+  }
+
+  return configuredOrigin ?? PUBLIC_RELEASE_ORIGIN;
 }
 
 export function getRequestAppOrigin(headers: Headers) {
-  const forwardedHost = headers.get("x-forwarded-host");
-  const forwardedOrigin = forwardedHost
-    ? `${headers.get("x-forwarded-proto") ?? "https"}://${forwardedHost}`
-    : null;
+  const hostOrigin = createOriginFromHost(
+    headers.get("x-forwarded-host") ?? headers.get("host"),
+    headers.get("x-forwarded-proto")
+  );
+  const requestOrigin = normalizeOrigin(headers.get("origin"));
+
+  if (hostOrigin && !isLocalOrigin(hostOrigin)) {
+    return hostOrigin;
+  }
 
   return (
-    normalizeOrigin(headers.get("origin")) ??
-    normalizeOrigin(forwardedOrigin) ??
+    requestOrigin ??
+    hostOrigin ??
     getConfiguredAppOrigin()
   );
 }

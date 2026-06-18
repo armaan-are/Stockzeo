@@ -41,8 +41,8 @@ export default async function ResetPasswordPage() {
               </h1>
               <p className="mt-6 max-w-xl text-lg font-semibold leading-8 text-white/70">
                 This page only opens after Supabase verifies your recovery link.
-                If the link expires or has already been used, you will be sent
-                back to sign in and request a new one.
+                Reset links expire after 30 minutes or after one successful
+                password change.
               </p>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { createAppUrl, getRequestAppOrigin } from "@/lib/app-url";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { createCampusVerificationRequest } from "@/lib/campus/account";
 import { createServiceClient } from "@/lib/supabase/service";
+import { createPasswordResetRequest } from "@/lib/security/password-reset";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -189,8 +190,15 @@ export async function sendPasswordReset(
 
     const requestHeaders = await headers();
     const origin = getRequestAppOrigin(requestHeaders);
+    const { token } = await createPasswordResetRequest(
+      createServiceClient(),
+      user.email
+    );
     const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-      redirectTo: createAppUrl("/auth/callback?next=/reset-password", origin),
+      redirectTo: createAppUrl(
+        `/auth/callback?next=/reset-password&reset_request=${encodeURIComponent(token)}`,
+        origin
+      ),
     });
 
     if (error) {

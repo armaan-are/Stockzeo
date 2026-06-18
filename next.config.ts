@@ -8,6 +8,7 @@ const localDevOrigins = ["localhost:3000", "127.0.0.1:3000", "192.168.1.202"];
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: localDevOrigins,
+  poweredByHeader: false,
   turbopack: {
     root: projectRoot,
   },
