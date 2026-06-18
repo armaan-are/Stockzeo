@@ -3,6 +3,7 @@ import AccountDashboard from "@/app/account/account-dashboard";
 import AppSidebar from "@/components/app-sidebar";
 import { AppContent } from "@/components/content-container";
 import type { FriendProfile, Friendship } from "@/lib/challenges/types";
+import { getLinkedAuthProviders } from "@/lib/auth/linked-providers";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { getAccountSnapshot } from "@/lib/trading/account";
 import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
@@ -108,6 +109,7 @@ export default async function PortfolioPage() {
               account={account}
               friendships={friendships}
               history={(historyResult.data ?? []) as PortfolioHistoryPoint[]}
+              linkedAuthProviders={getLinkedAuthProviders(user)}
               profile={profileResult.data as FriendProfile | null}
               userId={user.id}
             />

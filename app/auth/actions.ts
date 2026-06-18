@@ -345,7 +345,7 @@ export async function signInWithProvider(formData: FormData) {
   const provider = getField(formData, "provider");
   const next = sanitizeReturnPath(getField(formData, "next") || null);
 
-  if (provider !== "google" && provider !== "apple") {
+  if (provider !== "google") {
     return;
   }
 

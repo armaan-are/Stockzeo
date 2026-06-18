@@ -24,7 +24,8 @@
 - Confirm `market_data_cache`, `market_price_candles`, and `market_candle_coverage` have no `anon` or `authenticated` policies and their service-role refresh/coverage functions are installed.
 - Confirm `aa220759@icloud.com` exists in `admin_roles`.
 - Configure Google OAuth provider.
-- Configure Apple OAuth provider.
+- Apple OAuth is paused in the UI and server action, but keep the saved
+  provider code/config notes available for when it is re-enabled.
 - Add the current public site URL to Supabase Auth Site URL and redirect allow list:
   `https://www.stockzeo.com`.
 - Add local development redirect URLs:
@@ -49,7 +50,7 @@
 
 - Run `npm run lint`.
 - Run `npm run build`.
-- Test signup, login, logout, password reset, Google sign-in, and Apple sign-in.
+- Test signup, login, logout, password reset, and Google sign-in.
 - Test buy and sell validation.
 - Test the 20 challenge goal completions, allowed-symbol restrictions, and
   earned badge state.

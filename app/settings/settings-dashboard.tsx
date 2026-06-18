@@ -12,6 +12,10 @@ import {
 import type { CampusStatus } from "@/lib/campus/account";
 import OnboardingModal from "@/components/onboarding-modal";
 import PasswordRequirements from "@/components/password-requirements";
+import {
+  formatLinkedAuthProviders,
+  type LinkedAuthProviders,
+} from "@/lib/auth/linked-providers";
 import { getPasswordValidationMessage } from "@/lib/security/password";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { useActionState, useState } from "react";
@@ -29,6 +33,7 @@ type SettingsDashboardProps = {
   holdingsCount: number;
   identitiesCount: number;
   lastSignInAt: string | null;
+  linkedAuthProviders: LinkedAuthProviders;
   profile: SettingsProfile | null;
   tradesCount: number;
   userEmail: string;
@@ -53,6 +58,7 @@ export default function SettingsDashboard({
   holdingsCount,
   identitiesCount,
   lastSignInAt,
+  linkedAuthProviders,
   profile,
   tradesCount,
   userEmail,
@@ -320,6 +326,18 @@ export default function SettingsDashboard({
             <Row label="Created" value={formatDate(accountCreatedAt)} />
             <Row label="Last sign in" value={formatDate(lastSignInAt)} />
             <Row label="Login methods" value={String(identitiesCount || 1)} />
+            <Row
+              label="Connected"
+              value={formatLinkedAuthProviders(linkedAuthProviders)}
+            />
+            <Row
+              label="Google"
+              value={linkedAuthProviders.google ? "Connected" : "Not connected"}
+            />
+            <Row
+              label="Apple"
+              value={linkedAuthProviders.apple ? "Connected" : "Not connected"}
+            />
           </div>
         </SettingsCard>
 

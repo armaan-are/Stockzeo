@@ -80,7 +80,7 @@ const documents: SupportDocument[] = [
     category: "Account",
     title: "Creating an Account",
     description: "Create a StockZeo account and receive a starter paper portfolio.",
-    intro: ["Create an account from the StockZeo homepage with email and password, Google, or Apple."],
+    intro: ["Create an account from the StockZeo homepage with email and password or Google."],
     sections: [
       {
         title: "Email signup",
@@ -93,7 +93,7 @@ const documents: SupportDocument[] = [
         title: "Social sign-in",
         id: "social-sign-in",
         paragraphs: [
-          "If you choose Google or Apple, follow that provider's prompts. When sign-in finishes, StockZeo returns you to the app and prepares any missing account basics.",
+          "If you choose Google, follow Google's prompts. When sign-in finishes, StockZeo returns you to the app and prepares any missing account basics.",
         ],
       },
       {
@@ -173,15 +173,15 @@ const documents: SupportDocument[] = [
   {
     path: "account/social-sign-in",
     category: "Account",
-    title: "Google and Apple Sign-In",
+    title: "Google Sign-In",
     description: "How optional social sign-in works.",
-    intro: ["StockZeo can let you sign in with Google or Apple when those options are available on the sign-in screen."],
+    intro: ["StockZeo can let you sign in with Google when that option is available on the sign-in screen."],
     sections: [
       {
         title: "Expected behavior",
         id: "expected-behavior",
         paragraphs: [
-          "Choose Google or Apple, complete the provider's sign-in flow, and return to StockZeo. If it is your first time using that provider with StockZeo, the app prepares your account basics before showing your signed-in experience.",
+          "Choose Google, complete Google's sign-in flow, and return to StockZeo. If it is your first time using Google with StockZeo, the app prepares your account basics before showing your signed-in experience.",
         ],
       },
       {
@@ -610,7 +610,7 @@ const documents: SupportDocument[] = [
         id: "information-we-collect",
         bullets: [
           "Account information: your first name, last name, email address, age, account creation information, sign-in method information, and onboarding status.",
-          "Authentication information: sign-in session data and, if you choose them, Google or Apple sign-in information returned by that provider. StockZeo does not store or display your plaintext password.",
+          "Authentication information: sign-in session data and, if you choose it, Google sign-in information returned by that provider. StockZeo does not store or display your plaintext password.",
           "Paper-trading activity: virtual cash balances, portfolio history, holdings, paper trades, performance calculations, and achievements.",
           "Community and challenge activity: friend requests and statuses, challenge participation, challenge positions and trades, challenge progress, rankings, and achievement completions.",
           "Campus features: an eligible school email address, its school domain, campus membership, and verification-request records when you use campus competitions or verify a secondary school email.",
@@ -638,7 +638,7 @@ const documents: SupportDocument[] = [
         ],
         bullets: [
           "Authentication and data-hosting providers process account, session, and application records needed to run StockZeo.",
-          "Google or Apple receives and processes sign-in activity only when you choose the applicable sign-in option, subject to that provider's policies.",
+          "Google receives and processes sign-in activity only when you choose the applicable sign-in option, subject to Google's policies.",
           "Market-data providers receive stock symbols or search terms needed to retrieve market information. StockZeo does not intentionally send your StockZeo profile or trading history with those market-data requests.",
           "Email-delivery providers may process school verification messages or account-related messages.",
           "Authorized StockZeo operators may review account, portfolio, challenge, campus, market-health, or security information as needed to operate and protect StockZeo.",
@@ -664,7 +664,7 @@ const documents: SupportDocument[] = [
         id: "security-and-your-choices",
         paragraphs: [
           "StockZeo uses account authentication, user-scoped access controls, independent paper-trade validation, same-site request protections, and rate limits. No method of transmission or storage is guaranteed to be completely secure.",
-          "You can choose not to use Google or Apple sign-in, friendships, campus verification, or challenges. You may update available profile and security settings in the application. Do not send passwords, access tokens, or private credentials in a support request.",
+          "You can choose not to use Google sign-in, friendships, campus verification, or challenges. You may update available profile and security settings in the application. Do not send passwords, access tokens, or private credentials in a support request.",
         ],
       },
       {
@@ -814,7 +814,7 @@ const documents: SupportDocument[] = [
         title: "I cannot sign in",
         id: "i-cannot-sign-in",
         paragraphs: [
-          "Check your email and password, request a password reset, or try your selected Google or Apple sign-in again. If you recently changed your email, check both inboxes for confirmation messages.",
+          "Check your email and password, request a password reset, or try Google sign-in again. If you recently changed your email, check both inboxes for confirmation messages.",
         ],
       },
       {

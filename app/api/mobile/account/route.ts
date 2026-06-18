@@ -1,5 +1,6 @@
 import { apiOk } from "@/lib/api/responses";
 import { requireSupabaseUser, routeError } from "@/lib/api/guards";
+import { getLinkedAuthProviders } from "@/lib/auth/linked-providers";
 import { getAccountSnapshot } from "@/lib/trading/account";
 import { refreshPortfolioMarketSnapshot } from "@/lib/trading/portfolio-refresh";
 
@@ -60,6 +61,7 @@ export async function GET(request: Request) {
       user: {
         email: user.email,
         id: user.id,
+        linkedAuthProviders: getLinkedAuthProviders(user),
       },
     });
   } catch (error) {

@@ -6,6 +6,10 @@ import type {
   AccountTrade,
 } from "@/lib/trading/account";
 import CashOutButton from "@/components/cash-out-button";
+import {
+  formatLinkedAuthProviders,
+  type LinkedAuthProviders,
+} from "@/lib/auth/linked-providers";
 import PerformanceChart, {
   type PerformanceChartPoint,
   type PerformanceChartRange,
@@ -123,12 +127,14 @@ export default function AccountDashboard({
   account,
   friendships,
   history,
+  linkedAuthProviders,
   profile,
   userId,
 }: {
   account: AccountSnapshot;
   friendships: Friendship[];
   history: HistoryPoint[];
+  linkedAuthProviders: LinkedAuthProviders;
   profile: Profile | null;
   userId: string;
 }) {
@@ -365,6 +371,18 @@ export default function AccountDashboard({
           <h2 className="text-lg font-bold">Account notes</h2>
           <div className="mt-4 space-y-3 text-sm font-bold">
             <Row label="User id" value={userId.slice(0, 8)} />
+            <Row
+              label="Sign-in"
+              value={formatLinkedAuthProviders(linkedAuthProviders)}
+            />
+            <Row
+              label="Google"
+              value={linkedAuthProviders.google ? "Connected" : "Not connected"}
+            />
+            <Row
+              label="Apple"
+              value={linkedAuthProviders.apple ? "Connected" : "Not connected"}
+            />
             <Row label="Connections" value={friendships.length.toLocaleString()} />
             <Row
               label="Holdings"

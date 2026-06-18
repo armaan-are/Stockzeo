@@ -21,6 +21,13 @@ const initialState = {
   message: "",
 };
 
+type OAuthProvider = "google" | "apple";
+
+const activeOAuthProviders: Array<{
+  label: string;
+  provider: OAuthProvider;
+}> = [{ label: "Google", provider: "google" }];
+
 function cn(...values: Array<string | false | null | undefined>) {
   return values.filter(Boolean).join(" ");
 }
@@ -32,18 +39,20 @@ function ProviderButton({
 }: {
   label: string;
   nextPath?: string;
-  provider: "google" | "apple";
+  provider: OAuthProvider;
 }) {
   return (
     <form action={signInWithProvider}>
       <input name="provider" type="hidden" value={provider} />
       {nextPath ? <input name="next" type="hidden" value={nextPath} /> : null}
       <button
-        className="flex w-full items-center justify-center gap-3 rounded-md border border-white/12 bg-white px-4 py-3 text-sm font-extrabold text-[#142018] shadow-[0_1px_0_rgba(20,32,24,0.08)] transition hover:bg-[#f2f5ef]"
+        className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-md border border-white/14 bg-white px-4 py-3 text-sm font-extrabold text-[#142018] shadow-[0_14px_36px_rgba(0,0,0,0.22)] transition hover:-translate-y-0.5 hover:bg-[#f7faf7] hover:shadow-[0_18px_44px_rgba(0,0,0,0.3)] focus:outline-none focus:ring-4 focus:ring-[#20c997]/25"
         type="submit"
       >
-        {provider === "google" ? <GoogleLogo /> : <AppleLogo />}
-        {label}
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F6F4] transition group-hover:bg-white">
+          {provider === "google" ? <GoogleLogo /> : <AppleLogo />}
+        </span>
+        Continue with {label}
       </button>
     </form>
   );
@@ -51,7 +60,7 @@ function ProviderButton({
 
 function GoogleLogo() {
   return (
-    <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24">
+    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24">
       <path
         d="M21.8 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.5a4.7 4.7 0 0 1-2 3.1V20h3.3c1.9-1.8 3-4.4 3-7.8Z"
         fill="#4285F4"
@@ -143,8 +152,7 @@ export default function PublicAuthLanding({
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-sm font-extrabold text-white/52">StockZeo</p>
-          <h2 className="mt-2 text-3xl font-extrabold tracking-normal">
+          <h2 className="text-3xl font-extrabold tracking-normal">
             {title}
           </h2>
         </div>
@@ -160,13 +168,13 @@ export default function PublicAuthLanding({
         </button>
       ) : (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-2 rounded-md bg-white/8 p-1">
+          <div className="mt-7 grid grid-cols-2 gap-1 rounded-md border border-white/10 bg-[#121A2A] p-1.5 shadow-inner shadow-black/25">
             <button
               className={cn(
-                "rounded-md px-4 py-3 text-sm font-extrabold transition",
+                "min-h-12 rounded-md px-4 py-3 text-sm font-extrabold transition focus:outline-none focus:ring-4 focus:ring-[#20c997]/20",
                 isLogin
-                  ? "bg-[#ffffff77] text-[#000000]"
-                  : "text-white/58 hover:text-white"
+                  ? "bg-white text-[#111827] shadow-[0_10px_24px_rgba(0,0,0,0.22)]"
+                  : "text-white/58 hover:bg-white/6 hover:text-white"
               )}
               onClick={() => setMode("login")}
               type="button"
@@ -175,10 +183,10 @@ export default function PublicAuthLanding({
             </button>
             <button
               className={cn(
-                "rounded-md px-4 py-3 text-sm font-extrabold transition",
+                "min-h-12 rounded-md px-4 py-3 text-sm font-extrabold transition focus:outline-none focus:ring-4 focus:ring-[#20c997]/20",
                 !isLogin
-                  ? "bg-[#ffffff77] text-[#000000]"
-                  : "text-white/58 hover:text-white"
+                  ? "bg-white text-[#111827] shadow-[0_10px_24px_rgba(0,0,0,0.22)]"
+                  : "text-white/58 hover:bg-white/6 hover:text-white"
               )}
               onClick={() => setMode("signup")}
               type="button"
@@ -187,9 +195,15 @@ export default function PublicAuthLanding({
             </button>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <ProviderButton label="Google" nextPath={nextPath} provider="google" />
-            <ProviderButton label="Apple" nextPath={nextPath} provider="apple" />
+          <div className="mt-5 grid gap-3">
+            {activeOAuthProviders.map((oauthProvider) => (
+              <ProviderButton
+                key={oauthProvider.provider}
+                label={oauthProvider.label}
+                nextPath={nextPath}
+                provider={oauthProvider.provider}
+              />
+            ))}
           </div>
 
           <div className="my-5 flex items-center gap-3">

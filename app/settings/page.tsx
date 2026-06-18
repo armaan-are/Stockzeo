@@ -7,6 +7,7 @@ import {
   getCampusStatus,
   type CampusStatus,
 } from "@/lib/campus/account";
+import { getLinkedAuthProviders } from "@/lib/auth/linked-providers";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { redirect } from "next/navigation";
@@ -96,6 +97,7 @@ export default async function SettingsPage() {
               holdingsCount={holdingsResult.data?.length ?? 0}
               identitiesCount={user.identities?.length ?? 0}
               lastSignInAt={user.last_sign_in_at ?? null}
+              linkedAuthProviders={getLinkedAuthProviders(user)}
               profile={profileResult.data}
               tradesCount={tradesResult.data?.length ?? 0}
               userEmail={user.email ?? profileResult.data?.email ?? ""}
