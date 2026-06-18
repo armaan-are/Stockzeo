@@ -46,10 +46,11 @@ function ProviderButton({
       <input name="provider" type="hidden" value={provider} />
       {nextPath ? <input name="next" type="hidden" value={nextPath} /> : null}
       <button
-        className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-md border border-white/14 bg-white px-4 py-3 text-sm font-extrabold text-[#142018] shadow-[0_14px_36px_rgba(0,0,0,0.22)] transition hover:-translate-y-0.5 hover:bg-[#f7faf7] hover:shadow-[0_18px_44px_rgba(0,0,0,0.3)] focus:outline-none focus:ring-4 focus:ring-[#20c997]/25"
+        className="relative flex h-11 w-full items-center justify-center rounded border border-[#747775] bg-white px-3 text-sm font-medium leading-5 text-[#1F1F1F] transition hover:bg-[#F8FAFF] focus:outline-none focus:ring-4 focus:ring-white/20 active:bg-[#F1F3F4]"
+        style={{ fontFamily: "Roboto, Arial, sans-serif" }}
         type="submit"
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F6F4] transition group-hover:bg-white">
+        <span className="absolute left-3 flex h-5 w-5 items-center justify-center">
           {provider === "google" ? <GoogleLogo /> : <AppleLogo />}
         </span>
         Continue with {label}
@@ -60,7 +61,7 @@ function ProviderButton({
 
 function GoogleLogo() {
   return (
-    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24">
+    <svg aria-hidden="true" className="h-[18px] w-[18px]" viewBox="0 0 24 24">
       <path
         d="M21.8 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.5a4.7 4.7 0 0 1-2 3.1V20h3.3c1.9-1.8 3-4.4 3-7.8Z"
         fill="#4285F4"
