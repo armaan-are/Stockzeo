@@ -367,6 +367,14 @@ export default async function DashboardPage({
     chartFirstPoint && chartLastPoint
       ? getMarketClosureNotice(chartFirstPoint.timestamp, chartLastPoint.timestamp)
       : null;
+  const visibleUnlockedAchievementCount = Math.min(
+    unlockedAchievements.size,
+    achievements.length
+  );
+  const collectibleProgressPercent =
+    achievements.length > 0
+      ? (visibleUnlockedAchievementCount / achievements.length) * 100
+      : 0;
   const firstName = profile?.["First Name"]?.trim();
   const shouldShowOnboarding = profile?.has_completed_onboarding === false;
   const greeting = getGreeting();
@@ -691,7 +699,7 @@ export default async function DashboardPage({
 
             </section>
 
-            <aside className="self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
+            <aside className="min-w-0 self-start divide-y divide-white/10 rounded-2xl bg-[#191D2D] p-5 [&>section]:py-6 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
               <section>
                 <h2 className="text-lg font-semibold">Biggest holding</h2>
                 {biggestHolding ? (
@@ -795,7 +803,7 @@ export default async function DashboardPage({
                                   <span>Progress</span>
                                   <span>{Math.round(progress)}%</span>
                                 </div>
-                                <div className="mt-2 h-1 bg-white/10">
+                                <div className="mt-2 h-1 overflow-hidden bg-white/10">
                                   <div
                                     className="h-full bg-[#5EE9B4]"
                                     style={{ width: `${progress}%` }}
@@ -829,15 +837,13 @@ export default async function DashboardPage({
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-semibold">Collectibles</h2>
                   <span className="text-xs text-[#5EE9B4]">
-                    {unlockedAchievements.size}/{achievements.length}
+                    {visibleUnlockedAchievementCount}/{achievements.length}
                   </span>
                 </div>
-                <div className="mt-4 h-1 bg-white/10">
+                <div className="mt-4 h-1 overflow-hidden bg-white/10">
                   <div
                     className="h-full bg-[#5EE9B4]"
-                    style={{
-                      width: `${(unlockedAchievements.size / Math.max(achievements.length, 1)) * 100}%`,
-                    }}
+                    style={{ width: `${collectibleProgressPercent}%` }}
                   />
                 </div>
                 <div className="mt-4 space-y-3">

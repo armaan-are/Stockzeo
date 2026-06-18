@@ -33,13 +33,10 @@ export default function SiteFooter() {
 
         <div className="grid gap-6 sm:grid-cols-2">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-300">
+            <p className="text-sm font-black tracking-normal text-emerald-300">
               Support
             </p>
             <div className="mt-4 space-y-2 text-sm font-semibold text-zinc-400">
-              <Link className="block transition hover:text-white" href="/about">
-                About Stockzeo
-              </Link>
               <Link className="block transition hover:text-white" href="/support">
                 Support Docs
               </Link>
@@ -50,7 +47,7 @@ export default function SiteFooter() {
           </div>
 
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-300">
+            <p className="text-sm font-black tracking-normal text-emerald-300">
               Legal
             </p>
             <div className="mt-4 space-y-2 text-sm font-semibold text-zinc-400">

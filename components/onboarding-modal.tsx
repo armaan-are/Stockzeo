@@ -120,6 +120,7 @@ export default function OnboardingModal({
   const [error, setError] = useState("");
   const prefersReducedMotion = useReducedMotion();
   const activeStep = steps[activeIndex];
+  const canClose = Boolean(trigger);
   const isLastStep = activeIndex === steps.length - 1;
   const progressPercent = ((activeIndex + 1) / steps.length) * 100;
 
@@ -128,6 +129,19 @@ export default function OnboardingModal({
       window.localStorage.setItem(progressStorageKey, String(activeIndex));
     }
   }, [activeIndex, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
 
   function openOnboarding() {
     setActiveIndex(getStoredProgressIndex());
@@ -212,34 +226,40 @@ export default function OnboardingModal({
             animate={{ opacity: 1 }}
             aria-labelledby="stockzeo-onboarding-title"
             aria-modal="true"
-            className="fixed inset-0 z-50 flex min-h-[100dvh] flex-col overflow-y-auto bg-[#0B1426] text-white"
+            className="fixed inset-0 z-[1000] isolate flex h-[100dvh] flex-col overflow-hidden bg-[#0B1426] text-white"
             exit={{ opacity: 0 }}
             initial={{ opacity: 0 }}
             role="dialog"
             transition={{ duration: 0.18 }}
           >
-            <MobileProgress activeIndex={activeIndex} progressPercent={progressPercent} />
+            <ProgressHeader activeIndex={activeIndex} progressPercent={progressPercent} />
 
-            <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8 md:py-7">
-              <Image alt="StockZeo" className="h-auto w-32" priority src={logo} />
-              <button
-                className="hidden rounded-md px-3 py-2 text-sm font-medium text-[#93A3BD] transition hover:bg-white/[0.05] hover:text-white md:block"
-                disabled={isSaving}
-                onClick={completeOnboarding}
-                type="button"
-              >
-                Skip setup
-              </button>
-            </header>
+            {(activeIndex > 0 || canClose) ? (
+              <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-5 py-5 sm:px-8">
+                {activeIndex > 0 ? (
+                  <Image alt="StockZeo" className="h-auto w-36" priority src={logo} />
+                ) : (
+                  <span aria-hidden="true" />
+                )}
+                {canClose ? (
+                  <button
+                    className="rounded-md px-3 py-2 text-sm font-semibold text-[#93A3BD] transition hover:bg-white/[0.05] hover:text-white disabled:opacity-50"
+                    disabled={isSaving}
+                    onClick={() => setIsOpen(false)}
+                    type="button"
+                  >
+                    Close
+                  </button>
+                ) : null}
+              </header>
+            ) : null}
 
-            <div className="mx-auto flex w-full max-w-5xl flex-1 gap-10 px-5 pb-6 sm:px-8 md:items-start md:pt-6">
-              <StepRail activeIndex={activeIndex} onSelect={goToStep} />
-
-              <main className="flex min-w-0 flex-1 items-start justify-center md:min-h-[520px] md:pt-3">
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-5 pb-6 sm:px-8">
+              <main className="flex min-w-0 flex-1 items-center justify-center">
                 <AnimatePresence custom={direction} mode="wait">
                   <motion.section
                     animate="center"
-                    className="w-full max-w-[560px]"
+                    className="w-full max-w-[560px] py-8 sm:py-12"
                     custom={direction}
                     exit="exit"
                     initial="enter"
@@ -247,17 +267,21 @@ export default function OnboardingModal({
                     transition={{ duration: prefersReducedMotion ? 0.1 : 0.23, ease: "easeOut" }}
                     variants={variants}
                   >
-                    <Image
-                      alt=""
-                      className="h-20 w-20 [image-rendering:pixelated] sm:h-24 sm:w-24"
-                      height={96}
-                      priority
-                      src={activeStep.icon}
-                      unoptimized
-                      width={96}
-                    />
+                    {activeStep.id === "welcome" ? (
+                      <Image alt="StockZeo" className="h-auto w-60" priority src={logo} />
+                    ) : (
+                      <Image
+                        alt=""
+                        className="h-[92px] w-[92px] [image-rendering:pixelated]"
+                        height={92}
+                        priority
+                        src={activeStep.icon}
+                        unoptimized
+                        width={92}
+                      />
+                    )}
                     <h2
-                      className="mt-8 text-[2.35rem] font-semibold leading-[1.08] tracking-[-0.05em] text-[#F6F8FC] sm:text-[3rem]"
+                      className="mt-8 text-[2.35rem] font-semibold leading-[1.08] text-[#F6F8FC] sm:text-[2.7rem]"
                       id="stockzeo-onboarding-title"
                     >
                       {activeStep.title}
@@ -293,7 +317,7 @@ export default function OnboardingModal({
   );
 }
 
-function MobileProgress({
+function ProgressHeader({
   activeIndex,
   progressPercent,
 }: {
@@ -301,7 +325,7 @@ function MobileProgress({
   progressPercent: number;
 }) {
   return (
-    <div className="md:hidden">
+    <div>
       <div className="h-1 bg-white/10">
         <motion.div
           animate={{ width: `${progressPercent}%` }}
@@ -313,44 +337,6 @@ function MobileProgress({
         Step {activeIndex + 1} of {steps.length}
       </p>
     </div>
-  );
-}
-
-function StepRail({
-  activeIndex,
-  onSelect,
-}: {
-  activeIndex: number;
-  onSelect: (index: number) => void;
-}) {
-  return (
-    <aside className="hidden w-52 shrink-0 border-r border-white/10 pr-8 md:block">
-      <nav aria-label="Onboarding steps" className="space-y-1">
-        {steps.map((step, index) => {
-          const isActive = index === activeIndex;
-          const isDone = index < activeIndex;
-
-          return (
-            <button
-              aria-current={isActive ? "step" : undefined}
-              className={`flex w-full items-center gap-3 rounded-md px-2 py-3 text-left text-sm transition ${
-                isActive ? "text-white" : "text-[#72849F] hover:text-white"
-              }`}
-              key={step.id}
-              onClick={() => onSelect(index)}
-              type="button"
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  isActive || isDone ? "bg-[#11B982]" : "bg-white/20"
-                }`}
-              />
-              {step.label}
-            </button>
-          );
-        })}
-      </nav>
-    </aside>
   );
 }
 
@@ -367,17 +353,17 @@ function StepExample({
 }) {
   if (id === "cash") {
     return (
-      <div className="mt-10 border-t border-white/10 pt-7">
-        <p className="text-sm font-medium text-[#93A3BD]">
-          Starting virtual cash
+      <div className="mt-7 space-y-4">
+        <p className="text-base font-bold text-[#E2E8F0]">
+          Set starting cash
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {[100, 250, 500, 1000].map((amount) => (
             <button
-              className={`rounded-md border px-4 py-2 text-sm font-medium transition ${
+              className={`min-h-12 flex-1 rounded-[14px] border px-4 py-3 text-sm font-black transition sm:flex-none ${
                 amount === fundingAmount
-                  ? "border-[#11B982] bg-[#11B982]/10 text-white"
-                  : "border-white/10 text-[#93A3BD] hover:border-white/25"
+                  ? "border-[#11B982] bg-[#11B982] text-[#07101F]"
+                  : "border-transparent bg-white/[0.06] text-[#CBD5E1] hover:bg-white/[0.1]"
               }`}
               key={amount}
               onClick={() => onCashPreset(amount)}
@@ -393,7 +379,7 @@ function StepExample({
           </p>
         ) : (
           <p className="mt-4 text-sm leading-6 text-[#72849F]" id="onboarding-cash-note">
-            Up to $1,000 during setup. This is not real money.
+            Add {formatCurrency(fundingAmount)} to your account. This is not real money.
           </p>
         )}
       </div>
@@ -522,13 +508,15 @@ function NavigationBar({
 }) {
   return (
     <footer className="sticky bottom-0 mt-auto border-t border-white/10 bg-[#0B1426]/95 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-        <p className="order-3 text-center text-xs leading-5 text-[#72849F] sm:order-2 sm:max-w-xs">
-          StockZeo uses simulated money. No real securities are purchased.
-        </p>
-        <div className="order-2 flex flex-col gap-2 sm:order-1 sm:flex-row">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pb-5 pt-4 sm:px-8">
+        {error ? (
+          <p className="text-sm font-medium text-[#FFCB77]" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex gap-3">
           <button
-            className="w-full rounded-md border border-white/15 px-5 py-3 text-sm font-medium text-white transition hover:bg-white/[0.04] disabled:opacity-40 sm:w-auto"
+            className="min-h-[50px] flex-1 rounded-[14px] bg-white/[0.06] px-5 py-3 text-sm font-black text-[#CBD5E1] transition hover:bg-white/[0.1] disabled:opacity-40"
             disabled={activeIndex === 0 || isSaving}
             onClick={onBack}
             type="button"
@@ -536,29 +524,17 @@ function NavigationBar({
             Back
           </button>
           <button
-            className="w-full rounded-md border border-transparent px-5 py-3 text-sm font-medium text-[#93A3BD] transition hover:text-white md:hidden"
-            disabled={isSaving}
-            onClick={onComplete}
-            type="button"
-          >
-            Skip setup
-          </button>
-        </div>
-        <div className="order-1 sm:order-3">
-          {error ? (
-            <p className="mb-2 text-sm font-medium text-[#FFCB77]" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <button
-            className="w-full rounded-md bg-[#11B982] px-7 py-3 text-sm font-semibold text-[#071822] transition hover:bg-[#17c88d] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            className="min-h-[50px] flex-1 rounded-[14px] bg-[#11B982] px-7 py-3 text-sm font-black text-[#07101F] transition hover:bg-[#17c88d] disabled:cursor-not-allowed disabled:opacity-60"
             disabled={isSaving}
             onClick={isLastStep ? onComplete : onContinue}
             type="button"
           >
-            {isSaving ? "Saving..." : isLastStep ? "Enter dashboard" : "Continue"}
+            {isSaving ? "Saving..." : isLastStep ? "Start trading" : "Continue"}
           </button>
         </div>
+        <p className="text-center text-xs leading-5 text-[#72849F]">
+          StockZeo uses simulated money. No real securities are purchased.
+        </p>
       </div>
     </footer>
   );

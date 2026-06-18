@@ -2,6 +2,7 @@ import SiteFooter from "@/components/site-footer";
 import { getConfiguredAppOrigin } from "@/lib/app-url";
 import type { Metadata } from "next";
 import { Manrope, Plus_Jakarta_Sans } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next"
 
@@ -23,12 +24,12 @@ const manrope = Manrope({
 export const metadata: Metadata = {
   metadataBase: new URL(getConfiguredAppOrigin()),
   title: "Stockzeo",
-  description: "Paper trading for the masses",
+  description: "A paper-trading stock simulator for learning the market without real money.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
-    description: "Paper trading for the masses",
+    description: "A paper-trading stock simulator for learning the market without real money.",
     siteName: "Stockzeo",
     title: "Stockzeo",
     type: "website",
@@ -47,6 +48,13 @@ export default function RootLayout({
       className={`${plusJakarta.variable} ${manrope.variable} h-full antialiased`}
     >
       <body className="flex min-h-screen flex-col">
+        <Script
+          id="google-adsense-verification"
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5084649598178223"
+          crossOrigin="anonymous"
+          strategy="beforeInteractive"
+        />
         <div className="flex-1">{children}</div>
         <SiteFooter />
         <Analytics />

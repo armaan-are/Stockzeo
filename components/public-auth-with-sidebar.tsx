@@ -1,12 +1,8 @@
-import AppSidebar from "@/components/app-sidebar";
-import { ContentContainer } from "@/components/content-container";
 import PublicAuthLanding from "@/components/public-auth-landing";
-import Link from "next/link";
 
 export default function PublicAuthWithSidebar({
   authDestination,
   authError,
-  current = "dashboard",
   initialMode,
   nextPath,
   surface = "landing",
@@ -21,35 +17,13 @@ export default function PublicAuthWithSidebar({
   statusMessage?: string;
 }) {
   return (
-    <div className="min-h-screen bg-[#0B1426] text-white font-bold">
-      <div className="grid min-h-screen lg:grid-cols-[240px_1fr]">
-        <AppSidebar current={current} requireAuth />
-        <div className="min-w-0">
-          <header className="bg-[#101b2d] py-5">
-            <ContentContainer className="flex flex-wrap items-center justify-end gap-4">
-              <nav className="flex flex-wrap gap-5 text-sm font-extrabold text-white/70">
-                <Link className="transition hover:text-white" href="/about">
-                  About
-                </Link>
-                <Link className="transition hover:text-white" href="/support">
-                  Support
-                </Link>
-                <Link className="transition hover:text-white" href="/support/trust/privacy-policy">
-                  Privacy
-                </Link>
-              </nav>
-            </ContentContainer>
-          </header>
-          <PublicAuthLanding
-            authDestination={authDestination}
-            authError={authError}
-            initialMode={initialMode}
-            nextPath={nextPath}
-            surface={surface}
-            statusMessage={statusMessage}
-          />
-        </div>
-      </div>
-    </div>
+    <PublicAuthLanding
+      authDestination={authDestination}
+      authError={authError}
+      initialMode={initialMode}
+      nextPath={nextPath}
+      surface={surface}
+      statusMessage={statusMessage}
+    />
   );
 }

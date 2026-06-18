@@ -109,30 +109,30 @@ function FeatureIconGraphic({ icon }: { icon: FeatureIcon }) {
 
 export default function PublicCompetitiveSection() {
   return (
-    <section className="border-b border-[#d9ddcf] py-16 sm:py-20">
+    <section className="border-b border-white/10 pb-12 sm:pb-14">
       <div className="grid gap-x-10 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
         <div>
-          <h2 className="text-4xl font-extrabold leading-[1.08] tracking-normal text-[#111913] sm:text-5xl">
-            Paper trading made{" "}
-            <span className="text-[#20a877] underline decoration-[#20c997] decoration-4 underline-offset-8">
-              competitive.
+          <h2 className="text-4xl font-extrabold leading-[1.08] tracking-normal text-white sm:text-5xl">
+            Investing has{" "}
+            <span className="text-[#20c997] underline decoration-[#20c997] decoration-4 underline-offset-8">
+              never been easier.
             </span>
           </h2>
-          <p className="mt-7 max-w-sm text-lg font-semibold leading-8 text-[#59625a]">
+          <p className="mt-7 max-w-sm text-lg font-semibold leading-8 text-white/62">
             Practice with virtual money, live market data, and competitions
             built to make learning more engaging.
           </p>
         </div>
 
         {competitiveFeatures.map((feature) => (
-          <article className="border-l-2 border-[#d9ddcf] pl-6 sm:pl-8" key={feature.title}>
-            <div className="text-[#20a877]">
+          <article className="border-l-2 border-white/12 pl-6 sm:pl-8" key={feature.title}>
+            <div className="text-[#20c997]">
               <FeatureIconGraphic icon={feature.icon} />
             </div>
-            <h3 className="mt-5 text-2xl font-extrabold leading-tight text-[#111913]">
+            <h3 className="mt-5 text-2xl font-extrabold leading-tight text-white">
               {feature.title}
             </h3>
-            <p className="mt-3 max-w-sm text-base font-semibold leading-7 text-[#59625a]">
+            <p className="mt-3 max-w-sm text-base font-semibold leading-7 text-white/62">
               {feature.body}
             </p>
           </article>
