@@ -5,6 +5,7 @@ import { Manrope, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next"
+import { seo } from "./seo";
 
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -23,17 +24,65 @@ const manrope = Manrope({
 
 export const metadata: Metadata = {
   metadataBase: new URL(getConfiguredAppOrigin()),
-  title: "Stockzeo",
-  description: "A paper-trading stock simulator for learning the market without real money.",
+  applicationName: seo.appName,
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: seo.appName,
+  },
+  category: "finance",
+  creator: "StockZeo",
+  description: seo.description,
+  keywords: seo.keywords,
+  publisher: "StockZeo",
+  title: {
+    default: "StockZeo | Paper Trading App and Stock Market Simulator",
+    template: "%s | StockZeo",
+  },
   alternates: {
     canonical: "/",
   },
+  icons: {
+    apple: "/favicons/apple-touch-icon.png",
+    icon: [
+      { sizes: "16x16", url: "/favicons/favicon-16x16.png" },
+      { sizes: "32x32", url: "/favicons/favicon-32x32.png" },
+      { url: "/favicon.ico" },
+    ],
+  },
+  manifest: "/manifest.webmanifest",
   openGraph: {
-    description: "A paper-trading stock simulator for learning the market without real money.",
-    siteName: "Stockzeo",
-    title: "Stockzeo",
+    description: seo.description,
+    images: [
+      {
+        alt: "StockZeo paper trading dashboard with portfolio performance and market data",
+        height: 731,
+        url: seo.ogImage,
+        width: 1487,
+      },
+    ],
+    locale: "en_US",
+    siteName: "StockZeo",
+    title: "StockZeo | Paper Trading App and Stock Market Simulator",
     type: "website",
     url: "/",
+  },
+  robots: {
+    follow: true,
+    googleBot: {
+      follow: true,
+      index: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+    index: true,
+  },
+  twitter: {
+    card: "summary_large_image",
+    description: seo.description,
+    images: [seo.ogImage],
+    title: "StockZeo | Paper Trading App and Stock Market Simulator",
   },
 };
 

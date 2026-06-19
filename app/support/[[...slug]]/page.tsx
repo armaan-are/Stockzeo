@@ -1,4 +1,8 @@
 import {
+  absoluteUrl,
+  jsonLd,
+} from "@/app/seo";
+import {
   getSupportDocument,
   supportDocuments,
   supportGroups,
@@ -31,8 +35,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   return {
+    alternates: {
+      canonical: supportHref(document.path),
+    },
     title: document.path ? document.title : undefined,
     description: document.description,
+    openGraph: {
+      description: document.description,
+      title: document.path
+        ? `${document.title} | StockZeo Support Docs`
+        : "StockZeo Support Docs",
+      type: "article",
+      url: supportHref(document.path),
+    },
   };
 }
 
@@ -162,9 +177,58 @@ export default async function SupportDocumentPage({ params }: Props) {
   const currentIndex = supportDocuments.indexOf(document);
   const previousDocument = supportDocuments[currentIndex - 1];
   const nextDocument = supportDocuments[currentIndex + 1];
+  const structuredData = [
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      headline: document.title,
+      description: document.description,
+      url: absoluteUrl(supportHref(document.path)),
+      author: {
+        "@type": "Organization",
+        name: "StockZeo",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "StockZeo",
+        logo: {
+          "@type": "ImageObject",
+          url: absoluteUrl("/favicons/android-chrome-512x512.png"),
+        },
+      },
+      mainEntityOfPage: absoluteUrl(supportHref(document.path)),
+      inLanguage: "en-US",
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          item: absoluteUrl("/support"),
+          name: "Support",
+          position: 1,
+        },
+        ...(document.path
+          ? [
+              {
+                "@type": "ListItem",
+                item: absoluteUrl(supportHref(document.path)),
+                name: document.title,
+                position: 2,
+              },
+            ]
+          : []),
+      ],
+    },
+  ];
 
   return (
     <div className={`${styles.site} support-site-root`}>
+      <script
+        dangerouslySetInnerHTML={{ __html: jsonLd(structuredData) }}
+        type="application/ld+json"
+      />
       <a className={styles.skip} href="#support-main">
         Skip to main content
       </a>

@@ -1,7 +1,17 @@
 import { ContentContainer } from "@/components/content-container";
+import type { Metadata } from "next";
 import logo from "@/images/logo.png";
 import Image from "next/image";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/about",
+  },
+  description:
+    "Learn what StockZeo is: a paper-trading stock simulator for virtual portfolios, simulated market orders, stock discovery, and beginner investing practice.",
+  title: "About the StockZeo Paper Trading Simulator",
+};
 
 const pillars = [
   {
@@ -49,15 +59,15 @@ export default function AboutPage() {
                 About Stockzeo
               </p>
               <h1 className="mt-4 max-w-3xl text-5xl font-extrabold leading-[1.04] sm:text-6xl">
-                A cleaner way to learn how portfolios move.
+                A cleaner way to learn how paper portfolios move.
               </h1>
             </div>
             <p className="max-w-2xl text-lg font-semibold leading-8 text-white/68">
-              Stockzeo is a paper-trading workspace for students, new investors,
-              and curious builders who want market reps without risking real
-              money. The MVP focuses on authentication, virtual portfolios,
-              stock discovery, order validation, challenges, and
-              clear account history.
+              StockZeo is a paper-trading workspace for students, new investors,
+              and curious builders who want stock market practice without risking
+              real money. The app focuses on authentication, virtual portfolios,
+              stock discovery, simulated order validation, challenges, and clear
+              account history.
             </p>
           </div>
         </ContentContainer>

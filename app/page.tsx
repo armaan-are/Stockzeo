@@ -1,8 +1,18 @@
 import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
+import { absoluteUrl, jsonLd, seo } from "@/app/seo";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+  description: seo.description,
+  title: "Paper Trading App and Stock Market Simulator",
+};
 
 export default async function Home({
   searchParams,
@@ -31,11 +41,96 @@ export default async function Home({
       ? "Password updated. Sign in with your new password."
       : undefined;
 
+  const structuredData = [
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "@id": absoluteUrl("/#organization"),
+      name: "StockZeo",
+      url: absoluteUrl("/"),
+      logo: absoluteUrl("/favicons/android-chrome-512x512.png"),
+      sameAs: [],
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "@id": absoluteUrl("/#website"),
+      name: "StockZeo",
+      url: absoluteUrl("/"),
+      description: seo.description,
+      publisher: {
+        "@id": absoluteUrl("/#organization"),
+      },
+      inLanguage: "en-US",
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "@id": absoluteUrl("/#app"),
+      name: "StockZeo",
+      applicationCategory: "FinanceApplication",
+      applicationSubCategory: "Paper trading simulator",
+      operatingSystem: "Web",
+      url: absoluteUrl("/"),
+      image: seo.ogImage,
+      description: seo.description,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+      featureList: [
+        "Paper trading with virtual cash",
+        "Stock search and market data",
+        "Simulated buy and sell orders",
+        "Portfolio and holdings tracking",
+        "Beginner-friendly investing challenges",
+      ],
+      isAccessibleForFree: true,
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [
+        {
+          "@type": "Question",
+          name: "Is StockZeo real trading?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "No. StockZeo is an educational paper-trading simulator. It does not execute live trades, open brokerage accounts, or move real money.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Can beginners practice stock trading on StockZeo?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Yes. StockZeo gives users virtual cash, simulated orders, market data, and portfolio tracking so beginners can learn stock market mechanics without financial risk.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Is StockZeo an investing game?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "StockZeo uses game-like challenges, rankings, and achievements to make paper trading more engaging, while keeping the product clearly educational and simulated.",
+          },
+        },
+      ],
+    },
+  ];
+
   return (
-    <PublicAuthWithSidebar
-      authError={authError}
-      initialMode={mode}
-      statusMessage={statusMessage}
-    />
+    <>
+      <script
+        dangerouslySetInnerHTML={{ __html: jsonLd(structuredData) }}
+        type="application/ld+json"
+      />
+      <PublicAuthWithSidebar
+        authError={authError}
+        initialMode={mode}
+        statusMessage={statusMessage}
+      />
+    </>
   );
 }

@@ -42,21 +42,36 @@ const whatIfReturns = [
 const storyScreenshots = [
   {
     alt: "Stockzeo AAPL stock detail page with price chart and order ticket",
-    copy: "Pick a stock and place a paper order.",
-    label: "Buy your first stock",
+    copy: "Search a ticker, read the chart, and submit a simulated stock order with virtual cash.",
+    label: "Practice a paper trade",
     src: "/marketing/stockzeo-stock-aapl.jpg",
   },
   {
     alt: "Stockzeo trade page showing trending stocks and holdings",
-    copy: "Watch movers, holdings, and market ideas.",
-    label: "Track the market",
+    copy: "Follow trending stocks, current holdings, and market movement from one clean workspace.",
+    label: "Build a simulated portfolio",
     src: "/marketing/stockzeo-trade.jpg",
   },
   {
     alt: "Stockzeo challenges page showing featured paper trading challenges",
-    copy: "Join a league and climb the board.",
-    label: "Beat your friends",
+    copy: "Use challenges, achievements, and rankings to make stock market practice feel like a game.",
+    label: "Play the investing game",
     src: "/marketing/stockzeo-challenges.jpg",
+  },
+];
+
+const searchIntentBlocks = [
+  {
+    body: "StockZeo is built for people searching for a free paper trading app, stock market simulator, or virtual investing game that explains the mechanics before real money is involved.",
+    title: "Paper trading app for beginners",
+  },
+  {
+    body: "Practice market orders, portfolio allocation, holdings review, and trade history with simulated cash while StockZeo keeps real brokerage execution out of the experience.",
+    title: "Stock simulator with portfolio tracking",
+  },
+  {
+    body: "Challenges and leaderboards add game-style motivation without turning simulated performance into financial advice, prize claims, or a promise of real-world returns.",
+    title: "Investing game, not investment advice",
   },
 ];
 
@@ -492,10 +507,11 @@ export default function PublicAuthLanding({
         >
           <div className="mt-12 max-w-3xl sm:mt-14">
             <h1 className="text-[clamp(2.5rem,5vw,4.75rem)] font-extrabold leading-[1.02] tracking-normal">
-              Trade stocks without the risk of losing money.
+              Paper trade stocks without risking real money.
             </h1>
             <p className="mt-6 max-w-2xl text-xl font-semibold leading-9 text-white/70">
-              Start with $1,000 of virtual cash, build a portfolio, and learn how
+              StockZeo is a stock market simulator and investing game where you
+              start with $1,000 of virtual cash, build a portfolio, and learn how
               market moves change your balance.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -523,8 +539,12 @@ export default function PublicAuthLanding({
           <PublicCompetitiveSection />
           <div className="mt-12 max-w-3xl sm:mt-14">
             <h2 className="text-4xl font-extrabold leading-[1.05] tracking-normal text-white sm:text-5xl">
-              How it works.
+              How the paper trading simulator works.
             </h2>
+            <p className="mt-5 max-w-2xl text-lg font-semibold leading-8 text-white/62">
+              Search real stock symbols, place market-only simulated orders, and
+              see how each choice changes your paper portfolio over time.
+            </p>
           </div>
           <div className="mt-8 grid gap-5 lg:grid-cols-3">
             {storyScreenshots.map((screenshot) => (
@@ -554,11 +574,44 @@ export default function PublicAuthLanding({
       </ContentContainer>
 
       <ContentContainer width="marketing">
+        <section className="border-t border-white/10 py-14">
+          <div className="max-w-3xl">
+            <h2 className="text-4xl font-extrabold leading-[1.05] tracking-normal text-white sm:text-5xl">
+              Built for paper trading searches that actually matter.
+            </h2>
+            <p className="mt-5 text-lg font-semibold leading-8 text-white/62">
+              People look for stock simulators for different reasons: school,
+              investing practice, fantasy stock competitions, or a safer way to
+              understand buying and selling shares. StockZeo keeps those paths
+              in one focused web app.
+            </p>
+          </div>
+          <div className="mt-8 grid gap-4 lg:grid-cols-3">
+            {searchIntentBlocks.map((block) => (
+              <article
+                className="border-l-2 border-[#20c997] bg-[#101B2D]/60 py-2 pl-6"
+                key={block.title}
+              >
+                <h3 className="text-2xl font-extrabold text-white">{block.title}</h3>
+                <p className="mt-3 text-base font-semibold leading-7 text-white/62">
+                  {block.body}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+      </ContentContainer>
+
+      <ContentContainer width="marketing">
         <section className="grid gap-5 border-t border-white/10 py-14 lg:grid-cols-[0.9fr_1fr] lg:items-start">
           <div>
             <h2 className="max-w-2xl text-4xl font-extrabold leading-[1.05] tracking-normal text-white sm:text-5xl">
-              The market is more fun when someone has bragging rights.
+              A stock market game with real learning behind it.
             </h2>
+            <p className="mt-5 max-w-xl text-lg font-semibold leading-8 text-white/62">
+              Compete on simulated performance, compare decisions, and keep the
+              lesson when a trade works or misses.
+            </p>
           </div>
           <div className="grid gap-3">
             {liveTrades.map((trade) => (
@@ -593,11 +646,11 @@ export default function PublicAuthLanding({
           <div className="grid gap-5 lg:grid-cols-[0.72fr_1fr] lg:items-center">
             <div>
               <h2 className="text-4xl font-extrabold leading-[1.05] tracking-normal text-white sm:text-5xl">
-                What if you bought it earlier?
+                What if you paper traded it earlier?
               </h2>
               <p className="mt-5 max-w-xl text-lg font-semibold leading-8 text-white/62">
-                See the missed wins, the bad calls, and the trades you would
-                brag about for a month.
+                Replay missed wins, bad calls, and simulated trades you would
+                brag about for a month without putting real cash at risk.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">

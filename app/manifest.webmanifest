@@ -1,8 +1,10 @@
 {
-  "name": "Stockzeo",
-  "short_name": "Stockzeo",
-  "description": "Stock trading for the masses",
+  "name": "StockZeo",
+  "short_name": "StockZeo",
+  "description": "Paper trading stock simulator with virtual cash, market data, portfolios, and investing challenges.",
   "start_url": "/",
+  "scope": "/",
+  "categories": ["finance", "education", "games"],
   "icons": [
     {
       "src": "/favicons/android-chrome-192x192.png",

@@ -6,17 +6,17 @@ const competitiveFeatures: Array<{
   title: string;
 }> = [
   {
-    body: "Start with virtual funding and build your first portfolio from scratch.",
+    body: "Start with virtual funding and build your first paper portfolio from scratch.",
     icon: "wallet",
     title: "Start with virtual cash",
   },
   {
-    body: "Buy and sell stocks with simulated orders using current market quotes.",
+    body: "Buy and sell stocks with simulated market orders using current market quotes.",
     icon: "trade",
     title: "Make simulated trades",
   },
   {
-    body: "Join challenges and put your investing strategy against friends.",
+    body: "Join paper trading challenges and test your investing strategy against friends.",
     icon: "chart",
     title: "Compete with friends",
   },
@@ -113,14 +113,14 @@ export default function PublicCompetitiveSection() {
       <div className="grid gap-x-10 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
         <div>
           <h2 className="text-4xl font-extrabold leading-[1.08] tracking-normal text-white sm:text-5xl">
-            Investing has{" "}
+            Stock market practice has{" "}
             <span className="text-[#20c997] underline decoration-[#20c997] decoration-4 underline-offset-8">
               never been easier.
             </span>
           </h2>
           <p className="mt-7 max-w-sm text-lg font-semibold leading-8 text-white/62">
-            Practice with virtual money, live market data, and competitions
-            built to make learning more engaging.
+            Practice with virtual money, market data, and competitions built to
+            make beginner investing lessons more engaging.
           </p>
         </div>
 

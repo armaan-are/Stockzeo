@@ -1,7 +1,16 @@
 import PublicAuthWithSidebar from "@/components/public-auth-with-sidebar";
 import { sanitizeReturnPath } from "@/lib/security/request";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: {
+    follow: false,
+    index: false,
+  },
+  title: "Log In",
+};
 
 export default async function LoginPage({
   searchParams,
