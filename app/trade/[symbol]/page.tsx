@@ -116,7 +116,7 @@ export default async function StockTradePage({
             />
           ) : null}
 
-          <ContentContainer className="py-6">
+          <ContentContainer className="pb-28 pt-6 lg:pb-6">
           <header className="flex items-center justify-between gap-4">
             <div>
               <nav

@@ -20,7 +20,7 @@ export const seo = {
     "fantasy stock trading",
     "paper portfolio tracker",
   ],
-  ogImage: createAppUrl("/marketing/stockzeo-dashboard.jpg"),
+  ogImage: createAppUrl("/marketing/stockzeo-preview.png"),
   url: siteOrigin,
 };
 

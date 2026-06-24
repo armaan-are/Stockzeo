@@ -397,7 +397,7 @@ export default async function DashboardPage({
         <AppSidebar current="dashboard" />
 
         <div className="min-w-0">
-          <ContentContainer className="py-6">
+          <ContentContainer className="pb-28 pt-6 lg:pb-6">
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
@@ -427,13 +427,13 @@ export default async function DashboardPage({
                     <h2 className="text-2xl font-bold">My Performance</h2>
                     <DashboardPerformanceRefresh />
                   </div>
-                  <div className="flex rounded-full bg-black/20 p-1">
+                  <div className="flex max-w-full gap-2 overflow-x-auto pb-1">
                     {historyRanges.map((range) => (
                       <Link
-                        className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                        className={`flex min-h-10 min-w-12 shrink-0 items-center justify-center rounded-[10px] border px-3 py-2 text-[11px] font-extrabold transition ${
                           selectedRange === range.value
-                            ? "bg-[#579EBF] text-black"
-                            : "text-zinc-400 hover:text-white"
+                            ? "border-[#5EE9B4]/40 bg-[#5EE9B4]/15 text-[#5EE9B4]"
+                            : "border-white/[0.07] text-[#7F8A9F] hover:border-white/15 hover:text-white"
                         }`}
                         href={`/dashboard?range=${range.value}`}
                         key={range.value}
@@ -453,6 +453,7 @@ export default async function DashboardPage({
                   fillColor="#5EE9B4"
                   gradientId="dashboardPerformanceFill"
                   lineColor="#5EE9B4"
+                  nativeMobileStyle
                   points={chartPoints.map((point) => ({
                     timestamp: point.timestamp,
                     value: point.total_value,
@@ -890,7 +891,7 @@ export default async function DashboardPage({
           </div>
           </ContentContainer>
 
-          <ContentContainer className="pb-6">
+          <ContentContainer className="pb-28 lg:pb-6">
             {setupErrors.length ? (
               <section className="rounded-2xl border border-yellow-400/20 bg-yellow-400/10 p-5 text-sm text-yellow-100 lg:col-span-2">
                 <p className="font-semibold">Supabase setup still needed</p>

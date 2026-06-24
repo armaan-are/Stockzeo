@@ -100,7 +100,7 @@ export default async function TradePage({
           ) : null}
 
           <ContentContainer
-            className={`pb-6 ${challengeSnapshot ? "pt-6" : "pt-6"}`}
+            className={`pb-28 pt-6 lg:pb-6`}
           >
           <header className="flex items-center justify-between gap-4">
             <div>

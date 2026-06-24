@@ -119,7 +119,8 @@ function getChartModel(
   points: PerformanceChartPoint[],
   range: PerformanceChartRange,
   timeDomain?: ChartTimeDomain,
-  compressTime = false
+  compressTime = false,
+  nativeMobileStyle = false
 ) {
   if (!points.length) {
     return {
@@ -133,10 +134,10 @@ function getChartModel(
 
   const width = 720;
   const height = 260;
-  const left = 46;
-  const right = 62;
-  const top = 18;
-  const bottom = 42;
+  const left = nativeMobileStyle ? 12 : 46;
+  const right = nativeMobileStyle ? 12 : 62;
+  const top = nativeMobileStyle ? 44 : 18;
+  const bottom = nativeMobileStyle ? 30 : 42;
   const sortedPoints = [...points].sort((left, right) => left.timestamp - right.timestamp);
   const firstTimestamp = timeDomain?.start ?? sortedPoints[0]?.timestamp ?? Date.now();
   const lastTimestamp =
@@ -207,10 +208,12 @@ function getChartModel(
       label: formatTickLabel(point.timestamp, range, spanDays),
       x: point.x,
     })),
-    yTicks: yValues.map((value) => ({
-      label: formatCurrency(value),
-      y: top + (1 - (value - min) / spread) * usableHeight,
-    })),
+    yTicks: nativeMobileStyle
+      ? []
+      : yValues.map((value) => ({
+          label: formatCurrency(value),
+          y: top + (1 - (value - min) / spread) * usableHeight,
+        })),
   };
 }
 
@@ -233,6 +236,7 @@ export default function PerformanceChart({
   fillColor = "#579EBF",
   gradientId,
   lineColor = "#579EBF",
+  nativeMobileStyle = false,
   points,
   preserveAspectRatio = "xMidYMid meet",
   range,
@@ -244,6 +248,7 @@ export default function PerformanceChart({
   fillColor?: string;
   gradientId: string;
   lineColor?: string;
+  nativeMobileStyle?: boolean;
   points: PerformanceChartPoint[];
   preserveAspectRatio?: string;
   range: PerformanceChartRange;
@@ -251,8 +256,8 @@ export default function PerformanceChart({
 }) {
   const [hoveredPoint, setHoveredPoint] = useState<ChartPoint | null>(null);
   const chart = useMemo(
-    () => getChartModel(points, range, timeDomain, compressTime),
-    [compressTime, points, range, timeDomain]
+    () => getChartModel(points, range, timeDomain, compressTime, nativeMobileStyle),
+    [compressTime, nativeMobileStyle, points, range, timeDomain]
   );
 
   function handlePointerMove(event: React.PointerEvent<SVGSVGElement>) {
@@ -270,6 +275,19 @@ export default function PerformanceChart({
     setHoveredPoint(nearest);
   }
 
+  if (!points.length) {
+    return (
+      <div className={`${className} flex items-center justify-center`}>
+        <div className="w-full max-w-sm text-center">
+          <div className="mx-auto h-px w-40 bg-white/12" />
+          <p className="mt-4 text-xs font-bold text-[#AEB7C8]/70">
+            History will appear here
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={className}>
       <svg
@@ -283,8 +301,16 @@ export default function PerformanceChart({
       >
         <defs>
           <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor={fillColor} stopOpacity="0.34" />
-            <stop offset="70%" stopColor={fillColor} stopOpacity="0.08" />
+            <stop
+              offset="0%"
+              stopColor={fillColor}
+              stopOpacity={nativeMobileStyle ? "0.22" : "0.34"}
+            />
+            <stop
+              offset="70%"
+              stopColor={fillColor}
+              stopOpacity={nativeMobileStyle ? "0.045" : "0.08"}
+            />
             <stop offset="100%" stopColor={fillColor} stopOpacity="0" />
           </linearGradient>
         </defs>
@@ -311,12 +337,12 @@ export default function PerformanceChart({
           />
         ))}
         <line
-          stroke="rgba(255,255,255,0.22)"
+          stroke={nativeMobileStyle ? "transparent" : "rgba(255,255,255,0.22)"}
           strokeWidth="1"
-          x1="46"
-          x2="658"
-          y1="218"
-          y2="218"
+          x1={nativeMobileStyle ? "12" : "46"}
+          x2={nativeMobileStyle ? "708" : "658"}
+          y1={nativeMobileStyle ? "230" : "218"}
+          y2={nativeMobileStyle ? "230" : "218"}
         />
         {chart.fillPath ? <path d={chart.fillPath} fill={`url(#${gradientId})`} /> : null}
         {chart.yTicks.map((tick) => (
@@ -352,11 +378,21 @@ export default function PerformanceChart({
             stroke={lineColor}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth="3.5"
+            strokeWidth={nativeMobileStyle ? "3" : "3.5"}
           />
         ) : null}
         {hoveredPoint ? (
           <>
+            {nativeMobileStyle ? (
+              <rect
+                fill="#0B1426"
+                height="44"
+                rx="10"
+                width="150"
+                x={Math.min(558, Math.max(12, hoveredPoint.x - 75))}
+                y="0"
+              />
+            ) : null}
             <line
               stroke={lineColor}
               strokeOpacity="0.52"
@@ -380,7 +416,7 @@ export default function PerformanceChart({
               fontWeight="800"
               textAnchor="middle"
               x={Math.min(620, Math.max(92, hoveredPoint.x))}
-              y="34"
+              y={nativeMobileStyle ? "15" : "34"}
             >
               {formatHoverDate(hoveredPoint.timestamp)}
             </text>
@@ -390,7 +426,7 @@ export default function PerformanceChart({
               fontWeight="900"
               textAnchor="middle"
               x={Math.min(620, Math.max(92, hoveredPoint.x))}
-              y="52"
+              y={nativeMobileStyle ? "35" : "52"}
             >
               {formatCurrency(hoveredPoint.value)}
             </text>

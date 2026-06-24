@@ -45,7 +45,12 @@ export async function GET(request: Request) {
       throw new Error(error.message);
     }
 
-    return apiOk({ results: data ?? [] });
+    return apiOk({
+      results: (data ?? []).map((profile) => ({
+        ...profile,
+        email: null,
+      })),
+    });
   } catch (error) {
     return apiError(
       error instanceof Error ? error.message : "Unable to search friends.",

@@ -48,7 +48,7 @@ export function AppContent({
 }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <ContentContainer className={cn("py-6", containerClassName)} width={width}>
+      <ContentContainer className={cn("pb-28 pt-6 lg:pb-6", containerClassName)} width={width}>
         {children}
       </ContentContainer>
     </div>

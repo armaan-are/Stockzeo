@@ -211,13 +211,13 @@ export default function AccountDashboard({
                 Portfolio history with the latest marked account value included.
               </p>
             </div>
-            <div className="flex rounded-full bg-black/20 p-1 text-xs font-black">
+            <div className="flex max-w-full gap-2 overflow-x-auto pb-1 text-xs font-black">
               {accountRanges.map((range) => (
                 <button
-                  className={`rounded-full px-3 py-1.5 transition ${
+                  className={`flex min-h-10 min-w-12 shrink-0 items-center justify-center rounded-[10px] border px-3 py-2 transition ${
                     accountRange === range.value
-                      ? "bg-[#579EBF] text-black"
-                      : "text-zinc-400 hover:text-white"
+                      ? "border-[#5EE9B4]/40 bg-[#5EE9B4]/15 text-[#5EE9B4]"
+                      : "border-white/[0.07] text-[#7F8A9F] hover:border-white/15 hover:text-white"
                   }`}
                   key={range.value}
                   onClick={() => setAccountRange(range.value)}
@@ -232,7 +232,10 @@ export default function AccountDashboard({
           <PerformanceChart
             ariaLabel="Account performance chart"
             className="mt-6 h-72 overflow-hidden border-y border-white/10 bg-black/10"
+            fillColor="#5EE9B4"
             gradientId="accountPerformanceFill"
+            lineColor="#5EE9B4"
+            nativeMobileStyle
             points={performancePoints}
             range={accountRange as PerformanceChartRange}
           />

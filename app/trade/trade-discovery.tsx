@@ -27,6 +27,10 @@ type TrendingStock = {
   symbol: string;
 };
 
+type MarketMover = TrendingStock & {
+  sparkline: number[];
+};
+
 type SpotlightStock = TrendingStock;
 
 type DiscoveryRailStock = TrendingStock;
@@ -93,23 +97,11 @@ function getMutedGradient(symbol: string) {
   return `linear-gradient(145deg, ${from}, ${to})`;
 }
 
-function getMiniSeries(seed: number) {
-  const points: number[] = [];
-  let value = 62 + (seed % 14);
-
-  for (let index = 0; index < 18; index += 1) {
-    const wave = Math.sin((index + seed) / 2.8) * 6;
-    const drift = ((seed % 7) - 3) * 0.35;
-    value = Math.max(18, Math.min(98, value + wave * 0.2 + drift));
-    points.push(Number(value.toFixed(2)));
-  }
-
-  return points;
-}
-
 function getMiniPath(values: number[]) {
   const width = 210;
   const height = 58;
+  if (values.length < 2) return "";
+
   const min = Math.min(...values);
   const max = Math.max(...values);
   const spread = Math.max(max - min, 1);
@@ -139,6 +131,7 @@ export default function TradeDiscovery({
   const portfolioBalance = Number(initialAccount.portfolio?.total_value ?? 0);
   const accountBalance = cashBalance + portfolioBalance;
   const [trending, setTrending] = useState<TrendingStock[]>([]);
+  const [marketMovers, setMarketMovers] = useState<MarketMover[]>([]);
   const [spotlight, setSpotlight] = useState<SpotlightStock[]>([]);
   const [rails, setRails] = useState<Record<string, DiscoveryRailStock[]>>({});
   const [news, setNews] = useState<NewsItem[]>([]);
@@ -170,7 +163,17 @@ export default function TradeDiscovery({
       }
     }
 
+    async function loadMovers() {
+      const response = await fetch("/api/market/movers");
+      const data = (await response.json()) as { movers?: MarketMover[] };
+
+      if (!ignore) {
+        setMarketMovers(response.ok ? data.movers ?? [] : []);
+      }
+    }
+
     loadTrending();
+    loadMovers();
     loadNews();
 
     return () => {
@@ -178,7 +181,9 @@ export default function TradeDiscovery({
     };
   }, []);
 
-  const movers = (trending.length
+  const movers = (marketMovers.length
+    ? marketMovers
+    : trending.length
     ? [...trending].sort((a, b) => b.changePercent - a.changePercent).slice(0, 8)
     : fallbackSymbols.map((symbol) => ({
         change: 0,
@@ -189,8 +194,9 @@ export default function TradeDiscovery({
         price: 0,
         reason: "",
         sector: "",
+        sparkline: [],
         symbol,
-      }))) as TrendingStock[];
+      }))) as MarketMover[];
   const tradeHref = (symbol: string) =>
     challengeSlug
       ? `/trade/${symbol}?challenge=${encodeURIComponent(challengeSlug)}`
@@ -263,15 +269,15 @@ export default function TradeDiscovery({
           <div
             className={`mt-5 flex gap-4 overflow-x-auto pb-3 [scrollbar-color:rgba(148,163,184,0.42)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/40 [&::-webkit-scrollbar-thumb]:border [&::-webkit-scrollbar-thumb]:border-transparent hover:[&::-webkit-scrollbar-thumb]:bg-slate-300/55`}
           >
-            {movers.map((stock, index) => {
-              const values = getMiniSeries(index + stock.symbol.charCodeAt(0));
+            {movers.map((stock) => {
+              const values = stock.sparkline ?? [];
               const path = getMiniPath(values);
               const tone =
                 stock.changePercent >= 0 ? "#86efac" : "rgba(248,113,113,0.9)";
 
               return (
                 <Link
-                  className="min-w-[254px] bg-white/[0.03] p-4 transition hover:bg-white/[0.06]"
+                  className="min-w-[254px] rounded-[12px] border border-white/10 bg-white/[0.035] p-4 transition hover:border-white/15 hover:bg-white/[0.065]"
                   href={tradeHref(stock.symbol)}
                   key={`${stock.symbol}-mover`}
                 >
@@ -287,26 +293,47 @@ export default function TradeDiscovery({
                       {formatPercent(stock.changePercent)}
                     </p>
                   </div>
-                  <p className="mt-1 text-xs font-bold text-zinc-500">
+                  <p className="mt-1 truncate text-xs font-bold text-zinc-500">
                     {stock.name}
                   </p>
-                  <svg
-                    className="mt-4 h-[58px] w-full"
-                    preserveAspectRatio="none"
-                    viewBox="0 0 210 58"
-                  >
-                    <path
-                      d={path}
-                      fill="none"
-                      stroke={tone}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="3"
-                    />
-                  </svg>
-                  <p className="mt-3 text-sm font-bold text-zinc-300">
-                    {formatCurrency(stock.price)}
-                  </p>
+                  <div className="mt-4 h-[58px] overflow-hidden rounded-lg bg-black/20">
+                    {path ? (
+                      <svg
+                        className="h-full w-full"
+                        preserveAspectRatio="none"
+                        viewBox="0 0 210 58"
+                      >
+                        <path
+                          d={`${path} L 210 58 L 0 58 Z`}
+                          fill={
+                            stock.changePercent >= 0
+                              ? "rgba(134,239,172,0.12)"
+                              : "rgba(248,113,113,0.12)"
+                          }
+                        />
+                        <path
+                          d={path}
+                          fill="none"
+                          stroke={tone}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="3"
+                        />
+                      </svg>
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs font-bold text-zinc-600">
+                        Loading chart
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <p className="text-sm font-bold text-zinc-300">
+                      {formatCurrency(stock.price)}
+                    </p>
+                    <p className="text-xs font-semibold text-zinc-600">
+                      1D data
+                    </p>
+                  </div>
                 </Link>
               );
             })}

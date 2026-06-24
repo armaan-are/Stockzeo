@@ -60,21 +60,6 @@ const storyScreenshots = [
   },
 ];
 
-const searchIntentBlocks = [
-  {
-    body: "StockZeo is built for people searching for a free paper trading app, stock market simulator, or virtual investing game that explains the mechanics before real money is involved.",
-    title: "Paper trading app for beginners",
-  },
-  {
-    body: "Practice market orders, portfolio allocation, holdings review, and trade history with simulated cash while StockZeo keeps real brokerage execution out of the experience.",
-    title: "Stock simulator with portfolio tracking",
-  },
-  {
-    body: "Challenges and leaderboards add game-style motivation without turning simulated performance into financial advice, prize claims, or a promise of real-world returns.",
-    title: "Investing game, not investment advice",
-  },
-];
-
 function cn(...values: Array<string | false | null | undefined>) {
   return values.filter(Boolean).join(" ");
 }
@@ -507,7 +492,7 @@ export default function PublicAuthLanding({
         >
           <div className="mt-12 max-w-3xl sm:mt-14">
             <h1 className="text-[clamp(2.5rem,5vw,4.75rem)] font-extrabold leading-[1.02] tracking-normal">
-              Paper trade stocks without risking real money.
+              Trade stocks without risking real money.
             </h1>
             <p className="mt-6 max-w-2xl text-xl font-semibold leading-9 text-white/70">
               StockZeo is a stock market simulator and investing game where you
@@ -539,7 +524,7 @@ export default function PublicAuthLanding({
           <PublicCompetitiveSection />
           <div className="mt-12 max-w-3xl sm:mt-14">
             <h2 className="text-4xl font-extrabold leading-[1.05] tracking-normal text-white sm:text-5xl">
-              How the paper trading simulator works.
+              How StockZeo works.
             </h2>
             <p className="mt-5 max-w-2xl text-lg font-semibold leading-8 text-white/62">
               Search real stock symbols, place market-only simulated orders, and
@@ -567,35 +552,6 @@ export default function PublicAuthLanding({
                   src={screenshot.src}
                   width={1487}
                 />
-              </article>
-            ))}
-          </div>
-        </section>
-      </ContentContainer>
-
-      <ContentContainer width="marketing">
-        <section className="border-t border-white/10 py-14">
-          <div className="max-w-3xl">
-            <h2 className="text-4xl font-extrabold leading-[1.05] tracking-normal text-white sm:text-5xl">
-              Built for paper trading searches that actually matter.
-            </h2>
-            <p className="mt-5 text-lg font-semibold leading-8 text-white/62">
-              People look for stock simulators for different reasons: school,
-              investing practice, fantasy stock competitions, or a safer way to
-              understand buying and selling shares. StockZeo keeps those paths
-              in one focused web app.
-            </p>
-          </div>
-          <div className="mt-8 grid gap-4 lg:grid-cols-3">
-            {searchIntentBlocks.map((block) => (
-              <article
-                className="border-l-2 border-[#20c997] bg-[#101B2D]/60 py-2 pl-6"
-                key={block.title}
-              >
-                <h3 className="text-2xl font-extrabold text-white">{block.title}</h3>
-                <p className="mt-3 text-base font-semibold leading-7 text-white/62">
-                  {block.body}
-                </p>
               </article>
             ))}
           </div>

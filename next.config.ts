@@ -17,7 +17,12 @@ const nextConfig: NextConfig = {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
       ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin
       : "";
-    const connectSources = ["'self'", "https://finnhub.io", "https://query1.finance.yahoo.com"];
+    const connectSources = [
+      "'self'",
+      "https://finnhub.io",
+      "https://query1.finance.yahoo.com",
+      "https://vitals.vercel-insights.com",
+    ];
 
     if (supabaseUrl) {
       connectSources.push(supabaseUrl);
@@ -33,7 +38,7 @@ const nextConfig: NextConfig = {
       "frame-ancestors 'none'",
       "img-src 'self' data: blob: https:",
       "object-src 'none'",
-      `script-src 'self' 'unsafe-inline'${
+      `script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://va.vercel-scripts.com${
         isDevelopment ? " 'unsafe-eval'" : ""
       }`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",

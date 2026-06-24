@@ -56,9 +56,9 @@ export const metadata: Metadata = {
     images: [
       {
         alt: "StockZeo paper trading dashboard with portfolio performance and market data",
-        height: 731,
+        height: 630,
         url: seo.ogImage,
-        width: 1487,
+        width: 1200,
       },
     ],
     locale: "en_US",

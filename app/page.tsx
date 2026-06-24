@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   description: seo.description,
-  title: "Paper Trading App and Stock Market Simulator",
+  title: "StockZeo | Paper Trading App and Stock Market Simulator",
 };
 
 export default async function Home({
