@@ -8,7 +8,7 @@ StockZeo is a paper-trading simulator. The web app is the only release target in
 - Rotate every application, database, email, market-data, signing, hosting, and mobile-build credential first.
 - Run `npm run verify:public`, both production dependency audits, and a full-history secret scanner such as Gitleaks.
 - Exclude `.git`, local environment files, databases, dependency/build directories, signing material, provisioning profiles, and platform credentials.
-- Enable private vulnerability reporting, secret scanning, push protection, Dependabot, branch protection, required CI, and CodeQL on the public repository.
+- Enable private vulnerability reporting, secret scanning, push protection, and Dependabot alerts on the public repository.
 - Compare the published tree with the approved release commit and inspect the first public commit before announcing it.
 
 ## Release environment
@@ -26,7 +26,6 @@ Start from `.env.example` and configure secrets in the hosting platform, never i
 - `NEXT_PUBLIC_SUPPORT_EMAIL` and, optionally, `SUPPORT_EMAIL`
 - `CHALLENGE_SETTLEMENT_SECRET` (long, random, server only)
 - `STOCKZEO_DEPLOYMENT_PLATFORM=vercel` or `cloudflare`
-- On Vercel, `CRON_SECRET` must equal `CHALLENGE_SETTLEMENT_SECRET`
 
 Do not configure `NEXT_PUBLIC_FINNHUB_API_KEY`. Run `npm run verify:release` against the production environment before release. Vercel production builds run this check automatically; preview builds do not.
 
@@ -59,7 +58,7 @@ Review the generated SQL before applying it.
 
 ## Scheduled challenge settlement
 
-Vercel uses `vercel.json` to call the settlement route every 15 minutes on weekdays. Its cron request is authenticated with `CRON_SECRET`. Cloudflare deployments must configure the equivalent scheduled request with `Authorization: Bearer <CHALLENGE_SETTLEMENT_SECRET>`.
+No scheduler is configured in this repository. If timed challenges need automatic settlement, invoke `/api/internal/challenges/settle` from an external scheduler and authenticate it with `Authorization: Bearer <CHALLENGE_SETTLEMENT_SECRET>`. This keeps Vercel Hobby deployments free of unsupported high-frequency cron jobs.
 
 Verify an unauthorized request returns `401`, an over-limit request returns `429`, and an authorized request settles an expired test round exactly once.
 

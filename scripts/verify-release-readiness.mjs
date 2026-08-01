@@ -49,16 +49,6 @@ if (
   failures.push("STOCKZEO_DEPLOYMENT_PLATFORM must be cloudflare or vercel.");
 }
 
-if (process.env.STOCKZEO_DEPLOYMENT_PLATFORM === "vercel") {
-  if (!process.env.CRON_SECRET?.trim()) {
-    failures.push("CRON_SECRET is required for Vercel Cron authentication.");
-  } else if (process.env.CRON_SECRET !== process.env.CHALLENGE_SETTLEMENT_SECRET) {
-    failures.push(
-      "CRON_SECRET and CHALLENGE_SETTLEMENT_SECRET must match on Vercel.",
-    );
-  }
-}
-
 if (process.env.NEXT_PUBLIC_FINNHUB_API_KEY) {
   failures.push("NEXT_PUBLIC_FINNHUB_API_KEY must not be set; use FINNHUB_API_KEY.");
 }
