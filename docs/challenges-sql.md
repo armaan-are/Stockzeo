@@ -1,11 +1,13 @@
 # Challenges And Campus Arenas Database
 
-The current challenge schema is migration-backed. Apply the core schema first,
+The current challenge schema is migration-backed. For a new project, apply
+`supabase/bootstrap.sql` first,
 then run:
 
 ```text
 supabase/migrations/20260526020000_challenges_campus_arenas.sql
 supabase/migrations/20260526030000_challenge_progression_platform.sql
+supabase/migrations/20260712000000_core_financial_security.sql
 ```
 
 This migration adds the 20 evergreen badge goals, global and campus competition
@@ -70,15 +72,18 @@ plus unique goal/round cache keys.
 - `POST /api/challenges/:slug/join` initializes the account and its progress
   timeline and returns a `snapshot`.
 - `POST /api/challenges/:slug/trade` continues accepting `symbol`, `side`,
-  `orderMode`, `quantity` or `dollarAmount`; it now executes persisted
-  challenge state through `execute_challenge_market_trade(...)`.
+  `orderMode`, `quantity` or `dollarAmount`; clients should also send a stable
+  `clientOrderId` for safe retries. It executes persisted challenge state
+  through `execute_challenge_market_trade(...)` and returns an execution
+  receipt with `id`, `clientOrderId`, and `replayed`.
 - Challenge snapshots now include `progressEvents` and definitions include
   discovery/icon fields used by the compact UI.
 
 The API still fetches the executable quote on the server. The Postgres
-function takes that server-verified quote and locks the challenge account while
+function recomputes the order total from that server-verified quote, then locks the challenge account while
 changing holding quantity, cash, trade ledger, progress event, and ranking
-cache together in one transaction.
+cache together in one transaction. A repeated `clientOrderId` returns the
+original execution without duplicating any of those writes.
 
 ## Campus Name Seed
 

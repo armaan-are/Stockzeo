@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible StockZeo problem. Do not include secrets or private data.
+body:
+  - type: markdown
+    attributes:
+      value: Security vulnerabilities must be reported privately through GitHub's security reporting flow.
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, device, and version
+    validations:
+      required: true

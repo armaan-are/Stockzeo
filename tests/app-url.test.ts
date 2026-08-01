@@ -6,7 +6,7 @@ import {
   getConfiguredAppOrigin,
   getRequestAppOrigin,
   PUBLIC_RELEASE_ORIGIN,
-} from "../lib/app-url.ts";
+} from "../src/lib/app-url.ts";
 
 test("defaults absolute app URLs to the canonical production origin", () => {
   const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
@@ -66,13 +66,14 @@ test("falls back to forwarded host when an origin header is absent", () => {
 test("ignores a localhost site URL fallback in production", () => {
   const originalNodeEnv = process.env.NODE_ENV;
   const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  process.env.NODE_ENV = "production";
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  mutableEnv.NODE_ENV = "production";
   process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
 
   try {
     assert.equal(getConfiguredAppOrigin(), PUBLIC_RELEASE_ORIGIN);
   } finally {
-    process.env.NODE_ENV = originalNodeEnv;
+    mutableEnv.NODE_ENV = originalNodeEnv;
     if (originalSiteUrl) {
       process.env.NEXT_PUBLIC_SITE_URL = originalSiteUrl;
     } else {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateGoalRule } from "../lib/challenges/goals.ts";
+import { evaluateGoalRule } from "../src/lib/challenges/goals.ts";
 
 function sale(symbol: string, profit: number) {
   return {

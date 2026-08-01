@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   getCampusDisplayName,
   getCampusIdentityFromEmail,
-} from "../lib/campus/domain.ts";
+} from "../src/lib/campus/domain.ts";
 
 test("normalizes department subdomains to the parent edu campus", () => {
   assert.deepEqual(getCampusIdentityFromEmail("student@engineering.uconn.edu"), {

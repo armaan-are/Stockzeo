@@ -36,9 +36,9 @@ test("friends profile lookups stay server mediated", async () => {
         ),
         "utf8"
       ),
-      readFile(new URL("../app/api/friends/search/route.ts", import.meta.url), "utf8"),
+      readFile(new URL("../src/app/api/friends/search/route.ts", import.meta.url), "utf8"),
       readFile(
-        new URL("../app/api/mobile/friends/route.ts", import.meta.url),
+        new URL("../src/app/api/mobile/friends/route.ts", import.meta.url),
         "utf8"
       ),
     ]);

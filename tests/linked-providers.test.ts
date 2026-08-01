@@ -4,7 +4,7 @@ import test from "node:test";
 import {
   formatLinkedAuthProviders,
   getLinkedAuthProviders,
-} from "../lib/auth/linked-providers.ts";
+} from "../src/lib/auth/linked-providers.ts";
 
 test("detects linked Google and Apple identities", () => {
   const providers = getLinkedAuthProviders({

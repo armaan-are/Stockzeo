@@ -5,7 +5,7 @@ import {
   getLatestRegularMarketTimestamp,
   getMarketClosureNotice,
   getMarketSessionStatus,
-} from "../lib/market/market-session.ts";
+} from "../src/lib/market/market-session.ts";
 
 test("identifies a market holiday during regular trading hours", () => {
   const status = getMarketSessionStatus(Date.parse("2026-05-25T14:00:00Z"));

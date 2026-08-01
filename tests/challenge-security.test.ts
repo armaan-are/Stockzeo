@@ -20,17 +20,20 @@ test("challenge arena migration makes ledger writes service-role only", async ()
 
 test("settlement route requires the configured bearer secret", async () => {
   const source = await readFile(
-    new URL("../app/api/internal/challenges/settle/route.ts", import.meta.url),
+    new URL("../src/app/api/internal/challenges/settle/route.ts", import.meta.url),
     "utf8"
   );
 
   assert.match(source, /CHALLENGE_SETTLEMENT_SECRET/);
-  assert.match(source, /presented !== secret/);
+  assert.match(source, /!secretsMatch\(secret, presented\)/);
+  assert.match(source, /timingSafeEqual/);
+  assert.match(source, /challenge-settlement/);
+  assert.match(source, /export const GET = POST/);
   assert.match(source, /Unauthorized settlement request/);
 });
 
-test("password reset requests expire in 30 minutes and stay service-only", async () => {
-  const [sql, helper, callback, resetAction] = await Promise.all([
+test("password reset requests expire, reserve atomically, and stay service-only", async () => {
+  const [sql, hardeningSql, helper, callback, resetAction] = await Promise.all([
     readFile(
       new URL(
         "../supabase/migrations/20260618000000_password_reset_request_expiry.sql",
@@ -39,11 +42,18 @@ test("password reset requests expire in 30 minutes and stay service-only", async
       "utf8"
     ),
     readFile(
-      new URL("../lib/security/password-reset.ts", import.meta.url),
+      new URL(
+        "../supabase/migrations/20260712001000_auth_rate_limit_admin_security.sql",
+        import.meta.url
+      ),
       "utf8"
     ),
-    readFile(new URL("../app/auth/callback/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/reset-password/actions.ts", import.meta.url), "utf8"),
+    readFile(
+      new URL("../src/lib/security/password-reset.ts", import.meta.url),
+      "utf8"
+    ),
+    readFile(new URL("../src/app/auth/callback/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/reset-password/actions.ts", import.meta.url), "utf8"),
   ]);
 
   assert.match(sql, /create table if not exists public\.password_reset_requests/);
@@ -53,9 +63,14 @@ test("password reset requests expire in 30 minutes and stay service-only", async
   assert.match(sql, /revoke all on public\.password_reset_requests from anon, authenticated/);
   assert.match(sql, /grant all on public\.password_reset_requests to service_role/);
   assert.match(helper, /PASSWORD_RESET_TTL_MS = 30 \* 60 \* 1000/);
+  assert.match(hardeningSql, /create or replace function public\.reserve_password_reset_request/);
+  assert.match(hardeningSql, /create or replace function public\.consume_password_reset_request/);
+  assert.match(hardeningSql, /reservation_expires_at > now\(\)/);
+  assert.match(hardeningSql, /grant execute on function public\.reserve_password_reset_request[\s\S]*to service_role/);
   assert.match(callback, /verifyPasswordResetRequest/);
   assert.match(callback, /PASSWORD_RESET_COOKIE/);
-  assert.match(resetAction, /verifyPasswordResetRequest/);
+  assert.match(resetAction, /reservePasswordResetRequest/);
+  assert.match(resetAction, /releasePasswordResetReservation/);
   assert.match(resetAction, /consumePasswordResetRequest/);
 });
 

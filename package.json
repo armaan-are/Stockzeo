@@ -1,21 +1,26 @@
 {
   "name": "stockzeo",
   "version": "0.1.0",
+  "license": "AGPL-3.0",
   "private": true,
+  "type": "module",
   "scripts": {
+    "data:guest:refresh": "node scripts/refresh-guest-nvda-data.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test --experimental-strip-types tests/*.test.ts",
-    "verify:ios-parity": "npm --prefix \"iOS App\" run verify:parity && npm run lint && npm test && npm run build"
+    "verify:public": "node scripts/verify-public-repo.mjs",
+    "verify:release": "node scripts/verify-release-readiness.mjs",
+    "verify:ios-parity": "npm --prefix apps/ios run verify:parity && npm run lint && npm test && npm run build"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.105.4",
     "@vercel/analytics": "^2.0.1",
     "framer-motion": "^12.40.0",
-    "next": "16.2.6",
+    "next": "16.2.12",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
@@ -26,12 +31,13 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.2.12",
     "tailwindcss": "^4",
     "typescript": "^5",
     "wrangler": "^4.94.0"
   },
   "overrides": {
-    "postcss": "8.5.15"
+    "postcss": "8.5.18",
+    "sharp": "0.35.3"
   }
 }

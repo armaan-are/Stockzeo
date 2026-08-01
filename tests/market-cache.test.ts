@@ -9,8 +9,8 @@ import {
   readStoredCandles,
   resetMarketCacheForTests,
   setMarketStorageClientForTests,
-} from "../lib/market/cache.ts";
-import { readThroughStoredCandleRange } from "../lib/market/candle-store.ts";
+} from "../src/lib/market/cache.ts";
+import { readThroughStoredCandleRange } from "../src/lib/market/candle-store.ts";
 
 type CacheRow = {
   cache_key: string;

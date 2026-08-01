@@ -1,0 +1,50 @@
+{
+  "name": "stockzeo-ios",
+  "version": "0.1.0",
+  "license": "AGPL-3.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "ios:device": "expo run:ios --device",
+    "android": "expo run:android",
+    "web": "expo start --web",
+    "dev": "expo start --dev-client",
+    "dev:lan": "expo start --dev-client --host lan",
+    "dev:localhost": "expo start --dev-client --host localhost",
+    "build:ios:dev": "npx eas-cli build --platform ios --profile development",
+    "build:ios:simulator": "npx eas-cli build --platform ios --profile simulator",
+    "doctor": "npx expo-doctor",
+    "smoke:auth": "node scripts/smoke-authenticated-mobile.mjs",
+    "smoke:simulator-login": "node scripts/smoke-simulator-login.mjs",
+    "typecheck": "tsc --noEmit",
+    "verify:parity": "node scripts/verify-parity.mjs && npm run typecheck && npm run doctor && npx expo export --platform ios --output-dir /tmp/stockzeo-ios-export"
+  },
+  "dependencies": {
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/netinfo": "^12.0.1",
+    "@supabase/supabase-js": "^2.107.0",
+    "@types/react": "^19.2.16",
+    "expo": "~56.0.18",
+    "expo-dev-client": "~56.0.24",
+    "expo-font": "~56.0.7",
+    "expo-haptics": "~56.0.3",
+    "expo-splash-screen": "~56.0.14",
+    "expo-status-bar": "^56.0.4",
+    "expo-symbols": "~56.0.6",
+    "expo-system-ui": "^56.0.5",
+    "expo-web-browser": "~56.0.6",
+    "react": "^19.2.3",
+    "react-native": "^0.85.3",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-svg": "15.15.4",
+    "react-native-url-polyfill": "^3.0.0",
+    "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "xcode": {
+      "uuid": "^11.1.1"
+    }
+  }
+}

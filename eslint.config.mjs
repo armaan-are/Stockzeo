@@ -12,7 +12,7 @@ const eslintConfig = defineConfig([
     ".open-next/**",
     "out/**",
     "build/**",
-    "iOS App/**",
+    "apps/ios/**",
     "next-env.d.ts",
   ]),
 ]);

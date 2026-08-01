@@ -1,0 +1,9 @@
+{
+  "buildCommand": "npm run verify:release && npm run build",
+  "crons": [
+    {
+      "path": "/api/internal/challenges/settle",
+      "schedule": "*/15 13-22 * * 1-5"
+    }
+  ]
+}
