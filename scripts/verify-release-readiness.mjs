@@ -4,7 +4,6 @@ if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
 }
 
 const REQUIRED_SECRETS = [
-  "CHALLENGE_SETTLEMENT_SECRET",
   "FINNHUB_API_KEY",
   "GUEST_STATE_SIGNING_SECRET",
   "RESEND_API_KEY",

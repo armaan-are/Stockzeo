@@ -35,8 +35,8 @@ export async function POST(request: Request) {
   }
 }
 
-// Vercel Cron invokes configured paths with GET. Cloudflare and manual
-// operators may continue to use POST with the same bearer secret.
+// External schedulers may use GET. Manual operators may use POST with the
+// same optional bearer secret.
 export const GET = POST;
 
 function secretsMatch(expected: string, presented: string) {

@@ -24,7 +24,7 @@ Start from `.env.example` and configure secrets in the hosting platform, never i
 - `MARKET_DATA_LICENSE_CONFIRMED=true` only after written market-data rights are confirmed
 - `RESEND_API_KEY` and `CAMPUS_VERIFY_FROM`
 - `NEXT_PUBLIC_SUPPORT_EMAIL` and, optionally, `SUPPORT_EMAIL`
-- `CHALLENGE_SETTLEMENT_SECRET` (long, random, server only)
+- `CHALLENGE_SETTLEMENT_SECRET` (optional; required only for an external challenge-settlement scheduler)
 - `STOCKZEO_DEPLOYMENT_PLATFORM=vercel` or `cloudflare`
 
 Do not configure `NEXT_PUBLIC_FINNHUB_API_KEY`. Run `npm run verify:release` against the production environment before release. Vercel production builds run this check automatically; preview builds do not.
