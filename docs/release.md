@@ -27,7 +27,7 @@ Start from `.env.example` and configure secrets in the hosting platform, never i
 - `CHALLENGE_SETTLEMENT_SECRET` (optional; required only for an external challenge-settlement scheduler)
 - `STOCKZEO_DEPLOYMENT_PLATFORM=vercel` or `cloudflare`
 
-Do not configure `NEXT_PUBLIC_FINNHUB_API_KEY`. Run `npm run verify:release` against the production environment before release. Vercel production builds run this check automatically; preview builds do not.
+Do not configure `NEXT_PUBLIC_FINNHUB_API_KEY`. Run `npm run verify:release` manually against a fully configured production environment before launch. Vercel builds use the standard `npm run build` command so incomplete optional integrations do not block deployment.
 
 ## Market-data rights
 
