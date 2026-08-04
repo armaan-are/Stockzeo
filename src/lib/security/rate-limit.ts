@@ -30,7 +30,13 @@ type HeaderReader = Pick<Headers, "get">;
 type HeaderSource = HeaderReader | Pick<Request, "headers">;
 
 export function getRequestIp(source: HeaderSource) {
-  const requestHeaders = "headers" in source ? source.headers : source;
+  // Next.js ReadonlyHeaders is backed by HeadersAdapter, which exposes an
+  // internal `headers` property as well as the public Headers API. Detect the
+  // public reader first so it is not mistaken for a Request object.
+  const requestHeaders =
+    typeof (source as HeaderReader).get === "function"
+      ? (source as HeaderReader)
+      : (source as Pick<Request, "headers">).headers;
 
   return (
     requestHeaders.get("cf-connecting-ip") ||

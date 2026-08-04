@@ -90,4 +90,9 @@ test("admin access is id-only and distributed rate limits expire", async () => {
   assert.match(sql, /reset_at < v_now - interval '24 hours'/);
   assert.match(rateLimit, /RateLimitUnavailableError/);
   assert.match(rateLimit, /createHash\("sha256"\)/);
+  assert.match(
+    rateLimit,
+    /typeof \(source as HeaderReader\)\.get === "function"/,
+    "rate-limit IP extraction must treat Next.js ReadonlyHeaders as a header reader"
+  );
 });
